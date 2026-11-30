@@ -201,7 +201,7 @@ export class OfflineDatabase {
   }
 
   public static async cacheBarras(furoId: string, barras: Barra[]): Promise<void> {
-    if (!furoId || !barras) return;
+    if (!furoId || !Array.isArray(barras) || barras.length === 0) return;
     try {
       const db = await this.getDB();
       const tx = db.transaction('cached_barras', 'readwrite');

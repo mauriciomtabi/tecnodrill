@@ -1307,6 +1307,68 @@ export class ApiService {
     return updated;
   }
 
+  private static mapRawBarra(b: any, includePhotos = true): Barra {
+    const { observacao: cleanObs, meta } = parseBarraObservacao(b.observacao);
+    const allFotos = includePhotos
+      ? ((b.fotos && b.fotos.length > 0)
+          ? b.fotos
+          : (meta.fotos && meta.fotos.length > 0 ? meta.fotos : (b.foto_url ? [b.foto_url] : [])))
+      : [];
+    const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro);
+    const metrosValor = isCaixa ? 0 : (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
+    return {
+      id: b.id,
+      furo_id: b.furo_id,
+      numero_barra: b.numero_barra,
+      tipo_registro: isCaixa ? 'CAIXA' : (b.tipo_registro || meta.tipo_registro || 'CANALIZACAO'),
+      metros: metrosValor,
+      metros_acumulados: Number(b.metros_acumulados) || 0,
+      diametro: isCaixa ? '' : (b.diametro || meta.diametro || ''),
+      numero_os: b.numero_os || meta.numero_os || '',
+      tem_caixa: isCaixa || Boolean(b.tem_caixa),
+      angulo_pitch: b.angulo_pitch || '',
+      profundidade_cm: Number(b.profundidade_cm) || 0,
+      distancia_pista_cm: Number(b.distancia_pista_cm) || 0,
+      foto_url: includePhotos ? (b.foto_url || (allFotos.length > 0 ? allFotos[0] : '')) : '',
+      fotos: allFotos,
+      latitude: b.latitude ? Number(b.latitude) : undefined,
+      longitude: b.longitude ? Number(b.longitude) : undefined,
+      endereco: (b as any).endereco || meta.endereco || undefined,
+      observacao: cleanObs,
+      horario_registro: b.horario_registro,
+      registrado_por: b.registrado_por || meta.registrado_por_id || undefined,
+      registrado_por_nome: meta.registrado_por_nome || undefined,
+      mes_referencia: meta.mes_referencia || (b.horario_registro ? b.horario_registro.slice(0, 7) : undefined),
+      data_referencia: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
+      data_registro: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
+      created_at: b.horario_registro,
+      atualizado_em: meta.atualizado_em,
+      atualizado_por_nome: meta.atualizado_por_nome,
+      atualizado_por_id: meta.atualizado_por_id
+    };
+  }
+
+  public static async getBarrasAnalitico(furoId: string): Promise<Barra[]> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const cached = await OfflineDatabase.getCachedBarras(furoId);
+      if (cached && cached.length > 0) return cached;
+    }
+
+    const { data, error } = await supabase
+      .from('tecnodrill_barras')
+      .select('id, furo_id, numero_barra, tipo_registro, metros, metros_acumulados, diametro, numero_os, tem_caixa, angulo_pitch, profundidade_cm, distancia_pista_cm, latitude, longitude, endereco, observacao, horario_registro, registrado_por')
+      .eq('furo_id', furoId)
+      .order('numero_barra', { ascending: true });
+
+    if (error) {
+      const cached = await OfflineDatabase.getCachedBarras(furoId);
+      if (cached && cached.length > 0) return cached;
+      return [];
+    }
+
+    return (data || []).map((b: any) => this.mapRawBarra(b, false));
+  }
+
   public static async getBarras(furoId: string): Promise<Barra[]> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const cached = await OfflineDatabase.getCachedBarras(furoId);
@@ -1341,44 +1403,7 @@ export class ApiService {
       return await this.resequenceBarras(furoId);
     }
 
-    const parsedBarras = withPrivatePhotos(rawBarras.map((b: any) => {
-      const { observacao: cleanObs, meta } = parseBarraObservacao(b.observacao);
-      const allFotos = (b.fotos && b.fotos.length > 0)
-        ? b.fotos
-        : (meta.fotos && meta.fotos.length > 0 ? meta.fotos : (b.foto_url ? [b.foto_url] : []));
-      const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro);
-      const metrosValor = isCaixa ? 0 : (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
-      return {
-        id: b.id,
-        furo_id: b.furo_id,
-        numero_barra: b.numero_barra,
-        tipo_registro: isCaixa ? 'CAIXA' : (b.tipo_registro || meta.tipo_registro || 'CANALIZACAO'),
-        metros: metrosValor,
-        metros_acumulados: Number(b.metros_acumulados) || 0,
-        diametro: isCaixa ? '' : (b.diametro || meta.diametro || ''),
-        numero_os: b.numero_os || meta.numero_os || '',
-        tem_caixa: isCaixa || Boolean(b.tem_caixa),
-        angulo_pitch: b.angulo_pitch || '',
-        profundidade_cm: Number(b.profundidade_cm) || 0,
-        distancia_pista_cm: Number(b.distancia_pista_cm) || 0,
-        foto_url: b.foto_url || (allFotos.length > 0 ? allFotos[0] : ''),
-        fotos: allFotos,
-        latitude: b.latitude ? Number(b.latitude) : undefined,
-        longitude: b.longitude ? Number(b.longitude) : undefined,
-        endereco: (b as any).endereco || meta.endereco || undefined,
-        observacao: cleanObs,
-        horario_registro: b.horario_registro,
-        registrado_por: b.registrado_por || meta.registrado_por_id || undefined,
-        registrado_por_nome: meta.registrado_por_nome || undefined,
-        mes_referencia: meta.mes_referencia || (b.horario_registro ? b.horario_registro.slice(0, 7) : undefined),
-        data_referencia: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
-        data_registro: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
-        created_at: b.horario_registro,
-        atualizado_em: meta.atualizado_em,
-        atualizado_por_nome: meta.atualizado_por_nome,
-        atualizado_por_id: meta.atualizado_por_id
-      };
-    }));
+    const parsedBarras = await withPrivatePhotos(rawBarras.map((b: any) => this.mapRawBarra(b, true)));
     OfflineDatabase.cacheBarras(furoId, parsedBarras).catch(() => {});
     return parsedBarras;
   }

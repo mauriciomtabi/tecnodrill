@@ -119,7 +119,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
             const furos = await ApiService.getFuros(s.id);
             const bArrays = await Promise.all(
               furos.map(async (f) => {
-                const b = await ApiService.getBarras(f.id);
+                const b = await ApiService.getBarrasAnalitico(f.id);
                 return b.map(item => ({
                   ...item,
                   data_registro: item.data_registro || item.horario_registro || f.data_furo || ''
