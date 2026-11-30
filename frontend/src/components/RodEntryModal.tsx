@@ -1039,22 +1039,18 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                   <Wrench size={26} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
+                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block' }}>
                     Canalização
                   </strong>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
-                    Perfuração/passagem de tubulação. Exige fotos, diâmetro e metragem.
-                  </span>
                 </div>
                 <ArrowRight size={18} style={{ color: 'var(--primary-light)' }} />
               </div>
 
-              {/* Opção 2: Instalação de Caixa */}
+              {/* Opção 2: Vala Aberta */}
               <div
                 onClick={() => {
-                  setTipoRegistro('CAIXA');
-                  setTemCaixa(true);
-                  setMetros(0);
+                  setTipoRegistro('VALA_ABERTA');
+                  setTemCaixa(false);
                   setStep(1);
                 }}
                 style={{
@@ -1069,26 +1065,23 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                   transition: 'all 0.2s ease'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--success)';
-                  e.currentTarget.style.backgroundColor = 'rgba(39, 174, 96, 0.08)';
+                  e.currentTarget.style.borderColor = '#F39C12';
+                  e.currentTarget.style.backgroundColor = 'rgba(243, 156, 18, 0.08)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border-color)';
                   e.currentTarget.style.backgroundColor = 'var(--bg-card)';
                 }}
               >
-                <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(39, 174, 96, 0.15)', color: 'var(--success)' }}>
-                  <Box size={26} />
+                <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(243, 156, 18, 0.15)', color: '#F39C12' }}>
+                  <Layers size={26} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
-                    Instalação de Caixa
+                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block' }}>
+                    Vala Aberta
                   </strong>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
-                    Registro ágil de caixa de passagem. Apenas fotos e confirmação imediata.
-                  </span>
                 </div>
-                <ArrowRight size={18} style={{ color: 'var(--success)' }} />
+                <ArrowRight size={18} style={{ color: '#F39C12' }} />
               </div>
 
               {/* Opção 3: Lançamento de Cabo */}
@@ -1120,12 +1113,9 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                     <Zap size={26} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
+                    <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block' }}>
                       Lançamento de Cabo
                     </strong>
-                    <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
-                      Passagem de cabo óptico. Selecione o tipo de cabo (72, 36, 12 ou outro).
-                    </span>
                   </div>
                   <ArrowRight size={18} style={{ color: '#3498DB' }} />
                 </div>
@@ -1229,11 +1219,12 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 )}
               </div>
 
-              {/* Opção 4: Vala Aberta */}
+              {/* Opção 4: Instalação de Caixa */}
               <div
                 onClick={() => {
-                  setTipoRegistro('VALA_ABERTA');
-                  setTemCaixa(false);
+                  setTipoRegistro('CAIXA');
+                  setTemCaixa(true);
+                  setMetros(0);
                   setStep(1);
                 }}
                 style={{
@@ -1248,26 +1239,23 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                   transition: 'all 0.2s ease'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#F39C12';
-                  e.currentTarget.style.backgroundColor = 'rgba(243, 156, 18, 0.08)';
+                  e.currentTarget.style.borderColor = 'var(--success)';
+                  e.currentTarget.style.backgroundColor = 'rgba(39, 174, 96, 0.08)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border-color)';
                   e.currentTarget.style.backgroundColor = 'var(--bg-card)';
                 }}
               >
-                <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(243, 156, 18, 0.15)', color: '#F39C12' }}>
-                  <Layers size={26} />
+                <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(39, 174, 96, 0.15)', color: 'var(--success)' }}>
+                  <Box size={26} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
-                    Vala Aberta
+                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block' }}>
+                    Instalação de Caixa
                   </strong>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
-                    Abertura de vala em solo/calçada. Exige fotos, diâmetro e metragem.
-                  </span>
                 </div>
-                <ArrowRight size={18} style={{ color: '#F39C12' }} />
+                <ArrowRight size={18} style={{ color: 'var(--success)' }} />
               </div>
             </div>
           </div>
