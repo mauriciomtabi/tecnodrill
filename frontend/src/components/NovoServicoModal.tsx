@@ -1133,7 +1133,6 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                       value={metaDiaria}
                       onChange={(e) => setMetaDiaria(e.target.value)}
                       min="1"
-                      readOnly={cenario === 'VALOR_METRO'}
                       required
                       style={{ fontSize: '18px', fontWeight: 800, color: 'var(--success)', fontFamily: 'var(--font-mono)' }}
                     />
