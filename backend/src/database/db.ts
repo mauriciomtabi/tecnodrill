@@ -123,10 +123,11 @@ export interface TecnodrillBarra {
   id: string;
   furo_id: string;
   numero_barra: number;
-  tipo_registro?: 'CANALIZACAO' | 'CAIXA';
+  tipo_registro?: 'CANALIZACAO' | 'CAIXA' | 'LANCAMENTO_CABO' | 'VALA_ABERTA';
   metros?: number;
   metros_acumulados: number;
   diametro?: string;
+  tipo_cabo?: string;
   numero_os?: string;
   tem_caixa?: boolean;
   tipo_caixa?: string;

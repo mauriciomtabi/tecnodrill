@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Barra, Servico } from '../types';
+import { Barra, Servico, TipoRegistroBarra } from '../types';
 import { useModalBackButton } from '../hooks/useModalBackButton';
 import { InAppCamera } from './InAppCamera';
 import { saveRodDraft, getRodDraft, clearRodDraft } from '../utils/draftStorage';
@@ -31,7 +31,8 @@ import {
   ArrowRight,
   Edit3,
   AlertCircle,
-  AlertTriangle
+  AlertTriangle,
+  Zap
 } from 'lucide-react';
 
 interface RodEntryModalProps {
@@ -62,7 +63,9 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
   // Step 4: Tela de Sucesso
   const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [currentBarraNumber, setCurrentBarraNumber] = useState<number>(nextBarraNumber);
-  const [tipoRegistro, setTipoRegistro] = useState<'CANALIZACAO' | 'CAIXA'>('CANALIZACAO');
+  const [tipoRegistro, setTipoRegistro] = useState<TipoRegistroBarra>('CANALIZACAO');
+  const [tipoCabo, setTipoCabo] = useState<string>('');
+  const [customTipoCabo, setCustomTipoCabo] = useState<string>('');
 
   // Fotos
   const [fotosList, setFotosList] = useState<string[]>([]);
@@ -129,9 +132,10 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
   // Saved result for Step 4 Success screen
   const [savedSuccessData, setSavedSuccessData] = useState<{
     numero_barra: number;
-    tipo_registro: 'CANALIZACAO' | 'CAIXA';
+    tipo_registro: TipoRegistroBarra;
     metros: number;
     diametro?: string;
+    tipo_cabo?: string;
     numero_os?: string;
     tem_caixa: boolean;
     endereco?: string;
@@ -217,6 +221,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
             }
           }
           if (draft.tipoRegistro) setTipoRegistro(draft.tipoRegistro);
+          if (draft.tipoCabo) setTipoCabo(draft.tipoCabo);
+          if (draft.customTipoCabo) setCustomTipoCabo(draft.customTipoCabo);
           if (draft.diametro) setDiametro(draft.diametro);
           if (draft.customDiametro) setCustomDiametro(draft.customDiametro);
           if (draft.numeroOs) setNumeroOs(draft.numeroOs);
@@ -249,6 +255,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
         setStep(0);
         setCurrentBarraNumber(nextBarraNumber);
         setTipoRegistro('CANALIZACAO');
+        setTipoCabo('');
+        setCustomTipoCabo('');
         setFotosList([]);
         rawPhotosListRef.current = [];
         const defaultDiam = (servico?.tabela_diametros && servico.tabela_diametros.length > 0)
@@ -290,6 +298,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
         nextBarraNumber: currentBarraNumber,
         step,
         tipoRegistro,
+        tipoCabo,
+        customTipoCabo,
         diametro,
         customDiametro,
         numeroOs,
@@ -311,6 +321,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
     currentBarraNumber,
     step,
     tipoRegistro,
+    tipoCabo,
+    customTipoCabo,
     diametro,
     customDiametro,
     numeroOs,
@@ -337,6 +349,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
           nextBarraNumber: currentBarraNumber,
           step,
           tipoRegistro,
+          tipoCabo,
+          customTipoCabo,
           diametro,
           customDiametro,
           numeroOs,
@@ -367,6 +381,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
     currentBarraNumber,
     step,
     tipoRegistro,
+    tipoCabo,
+    customTipoCabo,
     diametro,
     customDiametro,
     numeroOs,
@@ -718,6 +734,20 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
     return diametro;
   };
 
+  const getEffectiveTipoCabo = () => {
+    if (tipoCabo === 'OUTRO') return customTipoCabo.trim();
+    return tipoCabo;
+  };
+
+  const getTipoRegistroLabel = (tipo: TipoRegistroBarra) => {
+    switch (tipo) {
+      case 'CAIXA': return 'Instalação de Caixa';
+      case 'LANCAMENTO_CABO': return 'Lançamento de Cabo';
+      case 'VALA_ABERTA': return 'Vala Aberta';
+      default: return 'Canalização';
+    }
+  };
+
   const handleSaveCaixaDireto = async () => {
     if (submitting || isSubmittingRef.current) return;
     isSubmittingRef.current = true;
@@ -792,16 +822,19 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
       return;
     }
     const formattedAddress = addressDetails ? formatFullAddress(addressDetails) : undefined;
-    const finalDiametro = getEffectiveDiametro();
+    const isLancamentoCabo = tipoRegistro === 'LANCAMENTO_CABO';
+    const finalDiametro = isLancamentoCabo ? undefined : getEffectiveDiametro();
+    const finalTipoCabo = isLancamentoCabo ? getEffectiveTipoCabo() : undefined;
     setSubmitting(true);
     setSubmitError(null);
 
     try {
       const payload: Partial<Barra> = {
         numero_barra: currentBarraNumber,
-        tipo_registro: 'CANALIZACAO',
+        tipo_registro: tipoRegistro,
         metros: Number(metros) || 3,
         diametro: finalDiametro,
+        tipo_cabo: finalTipoCabo,
         numero_os: numeroOs.trim() || undefined,
         tem_caixa: temCaixa,
         tipo_caixa: temCaixa ? 'Caixa de Passagem' : undefined,
@@ -822,9 +855,10 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
 
       setSavedSuccessData({
         numero_barra: currentBarraNumber,
-        tipo_registro: 'CANALIZACAO',
+        tipo_registro: tipoRegistro,
         metros: Number(metros) || 3,
         diametro: finalDiametro,
+        tipo_cabo: finalTipoCabo,
         numero_os: numeroOs.trim() || undefined,
         tem_caixa: temCaixa,
         endereco: formattedAddress,
@@ -847,6 +881,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
     const nextNum = currentBarraNumber + 1;
     setCurrentBarraNumber(nextNum);
     setTipoRegistro('CANALIZACAO');
+    setTipoCabo('');
+    setCustomTipoCabo('');
     setFotosList([]);
     rawPhotosListRef.current = [];
     setSubmitError(null);
@@ -1054,6 +1090,185 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 </div>
                 <ArrowRight size={18} style={{ color: 'var(--success)' }} />
               </div>
+
+              {/* Opção 3: Lançamento de Cabo */}
+              <div
+                style={{
+                  backgroundColor: tipoRegistro === 'LANCAMENTO_CABO' ? 'rgba(52, 152, 219, 0.08)' : 'var(--bg-card)',
+                  border: `1.5px solid ${tipoRegistro === 'LANCAMENTO_CABO' ? '#3498DB' : 'var(--border-color)'}`,
+                  borderRadius: 'var(--radius-md)',
+                  padding: '18px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div
+                  onClick={() => {
+                    setTipoRegistro('LANCAMENTO_CABO');
+                    setTemCaixa(false);
+                  }}
+                  style={{
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px'
+                  }}
+                >
+                  <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(52, 152, 219, 0.15)', color: '#3498DB' }}>
+                    <Zap size={26} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
+                      Lançamento de Cabo
+                    </strong>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
+                      Passagem de cabo óptico. Selecione o tipo de cabo (72, 36, 12 ou outro).
+                    </span>
+                  </div>
+                  <ArrowRight size={18} style={{ color: '#3498DB' }} />
+                </div>
+
+                {tipoRegistro === 'LANCAMENTO_CABO' && (
+                  <div style={{ borderTop: '1px solid rgba(52, 152, 219, 0.25)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#3498DB', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                      Selecione o Tipo de Cabo *
+                    </span>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                      {['72', '36', '12'].map((caboOp) => {
+                        const selected = tipoCabo === caboOp;
+                        return (
+                          <button
+                            key={caboOp}
+                            type="button"
+                            onClick={() => {
+                              setTipoCabo(caboOp);
+                              setCustomTipoCabo('');
+                              setStep(1);
+                            }}
+                            style={{
+                              padding: '10px 8px',
+                              borderRadius: '8px',
+                              fontSize: '14px',
+                              fontWeight: 800,
+                              border: `1.5px solid ${selected ? '#3498DB' : 'var(--border-color)'}`,
+                              backgroundColor: selected ? '#3498DB' : 'var(--bg-app)',
+                              color: '#FFFFFF',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {caboOp}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setTipoCabo('OUTRO')}
+                        style={{
+                          padding: '10px 8px',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          fontWeight: 800,
+                          border: `1.5px solid ${tipoCabo === 'OUTRO' ? '#3498DB' : 'var(--border-color)'}`,
+                          backgroundColor: tipoCabo === 'OUTRO' ? '#3498DB' : 'var(--bg-app)',
+                          color: '#FFFFFF',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Outro
+                      </button>
+                    </div>
+
+                    {tipoCabo === 'OUTRO' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <input
+                          type="text"
+                          value={customTipoCabo}
+                          onChange={(e) => setCustomTipoCabo(e.target.value)}
+                          placeholder="Informe o tipo de cabo (ex: 144, 24, 48...)"
+                          autoFocus
+                          style={{
+                            fontSize: '13px',
+                            backgroundColor: 'var(--bg-app)',
+                            border: '1px solid #3498DB',
+                            borderRadius: '6px',
+                            padding: '10px',
+                            width: '100%',
+                            color: '#FFFFFF',
+                            boxSizing: 'border-box'
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={!customTipoCabo.trim()}
+                          onClick={() => setStep(1)}
+                          style={{
+                            width: '100%',
+                            backgroundColor: customTipoCabo.trim() ? '#3498DB' : 'rgba(255, 255, 255, 0.1)',
+                            color: '#FFFFFF',
+                            fontWeight: 700,
+                            fontSize: '13px',
+                            padding: '11px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            cursor: customTipoCabo.trim() ? 'pointer' : 'not-allowed',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px'
+                          }}
+                        >
+                          <span>Avançar para Fotos</span>
+                          <ArrowRight size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Opção 4: Vala Aberta */}
+              <div
+                onClick={() => {
+                  setTipoRegistro('VALA_ABERTA');
+                  setTemCaixa(false);
+                  setStep(1);
+                }}
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1.5px solid var(--border-color)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '18px 16px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '14px',
+                  transition: 'all 0.2s ease'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = '#F39C12';
+                  e.currentTarget.style.backgroundColor = 'rgba(243, 156, 18, 0.08)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border-color)';
+                  e.currentTarget.style.backgroundColor = 'var(--bg-card)';
+                }}
+              >
+                <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'rgba(243, 156, 18, 0.15)', color: '#F39C12' }}>
+                  <Layers size={26} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <strong style={{ fontSize: '15px', color: '#FFFFFF', display: 'block', marginBottom: '4px' }}>
+                    Vala Aberta
+                  </strong>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.3', display: 'block' }}>
+                    Abertura de vala em solo/calçada. Exige fotos, diâmetro e metragem.
+                  </span>
+                </div>
+                <ArrowRight size={18} style={{ color: '#F39C12' }} />
+              </div>
             </div>
           </div>
         )}
@@ -1079,10 +1294,28 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 fontWeight: 800, 
                 padding: '3px 8px', 
                 borderRadius: '4px',
-                backgroundColor: tipoRegistro === 'CAIXA' ? 'rgba(39, 174, 96, 0.15)' : 'rgba(240, 90, 34, 0.15)',
-                color: tipoRegistro === 'CAIXA' ? 'var(--success)' : 'var(--primary)'
+                backgroundColor: tipoRegistro === 'CAIXA'
+                  ? 'rgba(39, 174, 96, 0.15)'
+                  : tipoRegistro === 'LANCAMENTO_CABO'
+                    ? 'rgba(52, 152, 219, 0.15)'
+                    : tipoRegistro === 'VALA_ABERTA'
+                      ? 'rgba(243, 156, 18, 0.15)'
+                      : 'rgba(240, 90, 34, 0.15)',
+                color: tipoRegistro === 'CAIXA'
+                  ? 'var(--success)'
+                  : tipoRegistro === 'LANCAMENTO_CABO'
+                    ? '#3498DB'
+                    : tipoRegistro === 'VALA_ABERTA'
+                      ? '#F39C12'
+                      : 'var(--primary)'
               }}>
-                {tipoRegistro === 'CAIXA' ? '📦 INSTALAÇÃO DE CAIXA' : '🛠️ CANALIZAÇÃO'}
+                {tipoRegistro === 'CAIXA'
+                  ? '📦 INSTALAÇÃO DE CAIXA'
+                  : tipoRegistro === 'LANCAMENTO_CABO'
+                    ? `🔌 LANÇAMENTO DE CABO${getEffectiveTipoCabo() ? ` (${getEffectiveTipoCabo()})` : ''}`
+                    : tipoRegistro === 'VALA_ABERTA'
+                      ? '🚧 VALA ABERTA'
+                      : '🛠️ CANALIZAÇÃO'}
               </span>
 
               <button
@@ -1483,8 +1716,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
               </div>
             )}
 
-            {/* Fluxo Normal para CANALIZAÇÃO: avança para dados técnicos */}
-            {tipoRegistro === 'CANALIZACAO' && (
+            {/* Fluxo Normal para CANALIZAÇÃO / LANÇAMENTO DE CABO / VALA ABERTA: avança para dados técnicos */}
+            {tipoRegistro !== 'CAIXA' && (
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '14px' }}>
                 <button
                   type="button"
@@ -1535,11 +1768,77 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 <ArrowLeft size={18} />
               </button>
               <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                DADOS TÉCNICOS DA CANALIZAÇÃO
+                {tipoRegistro === 'LANCAMENTO_CABO'
+                  ? 'DADOS TÉCNICOS — LANÇAMENTO DE CABO'
+                  : tipoRegistro === 'VALA_ABERTA'
+                    ? 'DADOS TÉCNICOS — VALA ABERTA'
+                    : 'DADOS TÉCNICOS DA CANALIZAÇÃO'}
               </span>
             </div>
 
-            {/* CAMPO DIÂMETRO (OBRIGATÓRIO) */}
+            {/* CAMPO TIPO DE CABO (QUANDO LANÇAMENTO DE CABO) */}
+            {tipoRegistro === 'LANCAMENTO_CABO' ? (
+              <div style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '14px' }}>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#3498DB', textTransform: 'uppercase', marginBottom: '8px' }}>
+                  Tipo de Cabo *
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: tipoCabo === 'OUTRO' ? '10px' : '0' }}>
+                  {['72', '36', '12'].map(c => {
+                    const isSelected = tipoCabo === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => {
+                          setTipoCabo(c);
+                          setCustomTipoCabo('');
+                        }}
+                        style={{
+                          padding: '7px 14px',
+                          borderRadius: '6px',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          border: `1px solid ${isSelected ? '#3498DB' : 'var(--border-color)'}`,
+                          backgroundColor: isSelected ? '#3498DB' : 'var(--bg-app)',
+                          color: isSelected ? '#FFFFFF' : 'var(--text-main)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {c}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setTipoCabo('OUTRO')}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: '6px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      border: `1px solid ${tipoCabo === 'OUTRO' ? '#3498DB' : 'var(--border-color)'}`,
+                      backgroundColor: tipoCabo === 'OUTRO' ? '#3498DB' : 'var(--bg-app)',
+                      color: tipoCabo === 'OUTRO' ? '#FFFFFF' : 'var(--text-main)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Outro
+                  </button>
+                </div>
+
+                {tipoCabo === 'OUTRO' && (
+                  <input
+                    type="text"
+                    value={customTipoCabo}
+                    onChange={(e) => setCustomTipoCabo(e.target.value)}
+                    placeholder="Informe o tipo de cabo (ex: 144, 24, 48...)"
+                    required
+                    style={{ fontSize: '13px', backgroundColor: 'var(--bg-app)', border: '1px solid #3498DB', borderRadius: '6px', padding: '9px', width: '100%', boxSizing: 'border-box' }}
+                  />
+                )}
+              </div>
+            ) : (
+            /* CAMPO DIÂMETRO (OBRIGATÓRIO PARA CANALIZAÇÃO E VALA ABERTA) */
             <div style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '14px' }}>
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '8px' }}>
                 Diâmetro da Tubulação *
@@ -1618,6 +1917,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 />
               )}
             </div>
+            )}
 
             {/* CAMPO NÚMERO DA OS */}
             <div style={{ backgroundColor: 'var(--bg-card)', border: `1px solid ${isOsRequired && !numeroOs.trim() ? '#E74C3C' : isOsRequired ? 'rgba(240, 90, 34, 0.4)' : 'var(--border-color)'}`, borderRadius: 'var(--radius-md)', padding: '14px' }}>
@@ -1763,7 +2063,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
             {/* Avançar para Confirmação */}
             <button
               type="button"
-              disabled={(isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos}
+              disabled={(isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos || (tipoRegistro === 'LANCAMENTO_CABO' && !getEffectiveTipoCabo().trim())}
               onClick={() => {
                 if (fotosList.length < minFotos) {
                   setSubmitError(`Fotos insuficientes: tire no mínimo ${minFotos} foto(s) para continuar.`);
@@ -1773,22 +2073,24 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 setStep(3);
               }}
               style={{
-                backgroundColor: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos) ? 'rgba(255, 255, 255, 0.1)' : 'var(--primary)',
+                backgroundColor: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos || (tipoRegistro === 'LANCAMENTO_CABO' && !getEffectiveTipoCabo().trim())) ? 'rgba(255, 255, 255, 0.1)' : 'var(--primary)',
                 color: '#FFFFFF',
                 fontWeight: 700,
                 fontSize: '13.5px',
                 padding: '13px',
                 borderRadius: '8px',
                 border: 'none',
-                cursor: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos) ? 'not-allowed' : 'pointer',
-                boxShadow: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos) ? 'none' : '0 4px 16px rgba(240, 90, 34, 0.45)'
+                cursor: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos || (tipoRegistro === 'LANCAMENTO_CABO' && !getEffectiveTipoCabo().trim())) ? 'not-allowed' : 'pointer',
+                boxShadow: ((isOsRequired && !numeroOs.trim()) || fotosList.length < minFotos || (tipoRegistro === 'LANCAMENTO_CABO' && !getEffectiveTipoCabo().trim())) ? 'none' : '0 4px 16px rgba(240, 90, 34, 0.45)'
               }}
             >
               {fotosList.length < minFotos
                 ? `Faltam ${minFotos - fotosList.length} foto(s) para avançar`
-                : (isOsRequired && !numeroOs.trim())
-                  ? 'Preencha o Nº da OS para Avançar'
-                  : 'Avançar para Confirmação'}
+                : (tipoRegistro === 'LANCAMENTO_CABO' && !getEffectiveTipoCabo().trim())
+                  ? 'Informe o Tipo de Cabo para Avançar'
+                  : (isOsRequired && !numeroOs.trim())
+                    ? 'Preencha o Nº da OS para Avançar'
+                    : 'Avançar para Confirmação'}
             </button>
           </div>
         )}
@@ -1826,10 +2128,23 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
             <div style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Atividade:</span>
-                <strong style={{ color: '#FFFFFF' }}>{tipoRegistro === 'CAIXA' ? 'Instalação de Caixa' : 'Canalização'}</strong>
+                <strong style={{ color: '#FFFFFF' }}>{getTipoRegistroLabel(tipoRegistro)}</strong>
               </div>
 
-              {tipoRegistro === 'CANALIZACAO' && (
+              {tipoRegistro === 'LANCAMENTO_CABO' && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Tipo de Cabo:</span>
+                    <strong style={{ color: '#3498DB' }}>{getEffectiveTipoCabo()}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Metros Apontados:</span>
+                    <strong style={{ color: '#FFFFFF' }}>+{metros} metros</strong>
+                  </div>
+                </>
+              )}
+
+              {(tipoRegistro === 'CANALIZACAO' || tipoRegistro === 'VALA_ABERTA') && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
                     <span style={{ color: 'var(--text-muted)' }}>Diâmetro:</span>
@@ -1956,8 +2271,15 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
             <div style={{ width: '100%', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left', boxSizing: 'border-box' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Tipo:</span>
-                <strong style={{ color: '#FFFFFF' }}>{savedSuccessData.tipo_registro === 'CAIXA' ? 'Instalação de Caixa' : 'Canalização'}</strong>
+                <strong style={{ color: '#FFFFFF' }}>{getTipoRegistroLabel(savedSuccessData.tipo_registro)}</strong>
               </div>
+
+              {savedSuccessData.tipo_cabo && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Tipo de Cabo:</span>
+                  <strong style={{ color: '#3498DB' }}>{savedSuccessData.tipo_cabo}</strong>
+                </div>
+              )}
 
               {savedSuccessData.diametro && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>

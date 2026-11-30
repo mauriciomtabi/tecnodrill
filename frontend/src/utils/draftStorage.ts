@@ -1,4 +1,5 @@
 import { AddressDetails } from './watermark';
+import { TipoRegistroBarra } from '../types';
 
 export interface RodDraft {
   id?: string;
@@ -8,7 +9,9 @@ export interface RodDraft {
   furoId?: string;
   nextBarraNumber: number;
   step: 0 | 1 | 2 | 3 | 4;
-  tipoRegistro: 'CANALIZACAO' | 'CAIXA';
+  tipoRegistro: TipoRegistroBarra;
+  tipoCabo?: string;
+  customTipoCabo?: string;
   diametro: string;
   customDiametro?: string;
   numeroOs?: string;

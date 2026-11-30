@@ -1696,7 +1696,15 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                           }}
                         >
                           <Camera size={10} />
-                          <span>{(b.tem_caixa || b.tipo_registro === 'CAIXA') ? 'CAIXA' : 'CANALIZAÇÃO'}</span>
+                          <span>
+                            {(b.tem_caixa || b.tipo_registro === 'CAIXA')
+                              ? 'CAIXA'
+                              : b.tipo_registro === 'LANCAMENTO_CABO'
+                                ? `CABO${b.tipo_cabo ? ` (${b.tipo_cabo})` : ''}`
+                                : b.tipo_registro === 'VALA_ABERTA'
+                                  ? 'VALA ABERTA'
+                                  : 'CANALIZAÇÃO'}
+                          </span>
                         </span>
 
                         {/* Date Timestamp */}

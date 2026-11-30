@@ -685,9 +685,17 @@ export async function exportarRelatorioFotograficoExcel(
       ? `${dateInfo.dataFormatada} ${dateInfo.horarioStr}`
       : dateInfo.dataFormatada;
 
+    const tipoAtivStr = isCaixa
+      ? `Caixa ${b.tipo_caixa || ''}`
+      : (b.tipo_registro === 'LANCAMENTO_CABO' || meta?.tipo_registro === 'LANCAMENTO_CABO')
+        ? `Lançamento de Cabo${(b.tipo_cabo || meta?.tipo_cabo) ? ` (${b.tipo_cabo || meta?.tipo_cabo})` : ''}`
+        : (b.tipo_registro === 'VALA_ABERTA' || meta?.tipo_registro === 'VALA_ABERTA')
+          ? 'Vala Aberta'
+          : 'Canalização';
+
     const rowValues = [
       b.numero_barra,
-      isCaixa ? `Caixa ${b.tipo_caixa || ''}` : 'Canalização',
+      tipoAtivStr,
       m,
       b.metros_acumulados || 0,
       b.profundidade_cm !== undefined && b.profundidade_cm !== null ? b.profundidade_cm : '-',

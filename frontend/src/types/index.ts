@@ -14,7 +14,7 @@ export type CenarioFinanceiro = 'VALOR_METRO' | 'FATOR_DIAMETRO_METRO' | 'VALOR_
 export type TipoMeta = 'DIARIA' | 'SEMANAL';
 export type StatusServico = 'EM_ANDAMENTO' | 'CONCLUIDO' | 'PAUSADO';
 export type TipoServico = 'SANEAMENTO' | 'RODOVIA' | 'TELECOM';
-export type TipoRegistroBarra = 'CANALIZACAO' | 'CAIXA';
+export type TipoRegistroBarra = 'CANALIZACAO' | 'CAIXA' | 'LANCAMENTO_CABO' | 'VALA_ABERTA';
 
 export interface TabelaDiametroItem {
   id?: string;
@@ -104,6 +104,7 @@ export interface Barra {
   metros?: number;
   metros_acumulados: number;
   diametro?: string;
+  tipo_cabo?: string;
   numero_os?: string;
   tem_caixa?: boolean;
   tipo_caixa?: string;

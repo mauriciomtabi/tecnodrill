@@ -99,6 +99,7 @@ export function buildServicoDescricao(cleanDescricao: string, meta: ServicoMetaT
 export interface BarraMetaTag {
   tipo_registro?: TipoRegistroBarra;
   diametro?: string;
+  tipo_cabo?: string;
   numero_os?: string;
   fotos?: string[];
   registrado_por_id?: string;
@@ -340,10 +341,40 @@ export class ApiService {
   }
 
   private static async authAction(body: Record<string, unknown>): Promise<any> {
+    // 1. Tenta Edge Function do Supabase
     try {
       const { data, error } = await supabase.functions.invoke('tecnodrill-auth', { body });
       if (!error && data && !data.error) return data;
-    } catch {}
+      if (data?.error) throw new Error(data.error);
+    } catch (err: any) {
+      // Se foi erro de negócio retornado pela função, propaga imediatamente
+      if (err?.message && !/fetch|network|404|non-2xx|edge function/i.test(err.message)) {
+        throw err;
+      }
+    }
+
+    // 2. Fallback para Serverless Function da Vercel (/api/tecnodrill-auth)
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token || this.getToken() || '';
+      const resp = await fetch('/api/tecnodrill-auth', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(body)
+      });
+      const json = await resp.json().catch(() => null);
+      if (resp.ok && json && !json.error) return json;
+      if (json?.error && resp.status !== 503 && resp.status !== 404) {
+        throw new Error(json.error);
+      }
+    } catch (err: any) {
+      if (err?.message && !/fetch|network|503|404|json/i.test(err.message)) {
+        throw err;
+      }
+    }
     return null;
   }
 
@@ -441,7 +472,9 @@ export class ApiService {
     const { senha, ...fieldsToInsert } = data;
     const { data: created, error } = await supabase.from('tecnodrill_usuarios').insert({
       ...fieldsToInsert,
+      email: fieldsToInsert.email?.trim() || null,
       id,
+      senha_hash: 'AUTH_MANAGED',
       ativo: fieldsToInsert.ativo ?? true,
       trocar_senha_primeiro_acesso: true
     }).select(this.userFields).single();
@@ -1314,7 +1347,7 @@ export class ApiService {
           ? b.fotos
           : (meta.fotos && meta.fotos.length > 0 ? meta.fotos : (b.foto_url ? [b.foto_url] : [])))
       : [];
-    const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro);
+    const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro && !meta.tipo_cabo && !b.tipo_registro && !meta.tipo_registro);
     const metrosValor = isCaixa ? 0 : (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
     return {
       id: b.id,
@@ -1324,6 +1357,7 @@ export class ApiService {
       metros: metrosValor,
       metros_acumulados: Number(b.metros_acumulados) || 0,
       diametro: isCaixa ? '' : (b.diametro || meta.diametro || ''),
+      tipo_cabo: isCaixa ? '' : (b.tipo_cabo || meta.tipo_cabo || ''),
       numero_os: b.numero_os || meta.numero_os || '',
       tem_caixa: isCaixa || Boolean(b.tem_caixa),
       angulo_pitch: b.angulo_pitch || '',
@@ -1559,6 +1593,7 @@ export class ApiService {
     const encodedObs = buildBarraObservacao(cleanObs, {
       tipo_registro: isCaixaRegistro ? 'CAIXA' : (data.tipo_registro || 'CANALIZACAO'),
       diametro: isCaixaRegistro ? '' : (data.diametro || ''),
+      tipo_cabo: isCaixaRegistro ? '' : (data.tipo_cabo || ''),
       numero_os: data.numero_os || '',
       fotos: uploadedFotos,
       registrado_por_id: usuarioAtual?.id,
@@ -1672,6 +1707,7 @@ export class ApiService {
       metros: isCaixaRegistro ? 0 : (created.metros !== undefined && created.metros !== null ? Number(created.metros) : metrosDesteRegistro),
       metros_acumulados: Number(created.metros_acumulados) || metrosAcumulados,
       diametro: isCaixaRegistro ? '' : (data.diametro || ''),
+      tipo_cabo: isCaixaRegistro ? '' : (data.tipo_cabo || ''),
       numero_os: data.numero_os || '',
       tem_caixa: Boolean(created.tem_caixa || isCaixaRegistro),
       angulo_pitch: created.angulo_pitch,
@@ -1738,6 +1774,7 @@ export class ApiService {
     const newMeta: BarraMetaTag = {
       ...meta,
       diametro: updates.diametro !== undefined ? updates.diametro : meta.diametro,
+      tipo_cabo: updates.tipo_cabo !== undefined ? updates.tipo_cabo : meta.tipo_cabo,
       numero_os: updates.numero_os !== undefined ? updates.numero_os : meta.numero_os,
       mes_referencia: updates.mes_referencia !== undefined ? updates.mes_referencia : meta.mes_referencia,
       data_referencia: updates.data_referencia !== undefined ? updates.data_referencia : meta.data_referencia,

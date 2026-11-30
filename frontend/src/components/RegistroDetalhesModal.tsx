@@ -94,6 +94,7 @@ export const RegistroDetalhesModal: React.FC<RegistroDetalhesModalProps> = ({
 
   const { observacao: cleanObservacao, meta: barraMeta } = parseBarraObservacao(barra?.observacao);
   const effectiveDiametro = barra?.diametro || barraMeta.diametro;
+  const effectiveTipoCabo = barra?.tipo_cabo || barraMeta.tipo_cabo;
   const effectiveNumeroOs = barra?.numero_os || barraMeta.numero_os;
   const effectiveTipoRegistro = barra?.tipo_registro || barraMeta.tipo_registro || (barra?.tem_caixa ? 'CAIXA' : 'CANALIZACAO');
   const effectiveAtualizadoEm = barra?.atualizado_em || barraMeta.atualizado_em;
@@ -748,8 +749,35 @@ export const RegistroDetalhesModal: React.FC<RegistroDetalhesModalProps> = ({
                   }}
                 >
                   <Camera size={11} />
-                  <span>{isBox ? 'INSTALAÇÃO DE CAIXA' : 'CANALIZAÇÃO'}</span>
+                  <span>
+                    {isBox
+                      ? 'INSTALAÇÃO DE CAIXA'
+                      : effectiveTipoRegistro === 'LANCAMENTO_CABO'
+                        ? `LANÇAMENTO DE CABO${effectiveTipoCabo ? ` (${effectiveTipoCabo})` : ''}`
+                        : effectiveTipoRegistro === 'VALA_ABERTA'
+                          ? 'VALA ABERTA'
+                          : 'CANALIZAÇÃO'}
+                  </span>
                 </span>
+
+                {effectiveTipoCabo && effectiveTipoRegistro === 'LANCAMENTO_CABO' && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '3px 8px',
+                      borderRadius: '4px',
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      backgroundColor: 'rgba(52, 152, 219, 0.18)',
+                      color: '#3498DB',
+                      border: '1px solid rgba(52, 152, 219, 0.35)'
+                    }}
+                  >
+                    Cabo: {effectiveTipoCabo}
+                  </span>
+                )}
 
                 {effectiveDiametro && (
                   <span 
