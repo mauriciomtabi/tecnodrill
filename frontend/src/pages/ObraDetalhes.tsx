@@ -29,9 +29,37 @@ import {
   DollarSign,
   X,
   FileSpreadsheet,
-  Loader2
+  Loader2,
+  Calendar
 } from 'lucide-react';
 import { exportarRelatorioFotograficoExcel } from '../utils/relatorioFotograficoExcel';
+
+const getBarraMesRef = (b: Barra): string => {
+  const { meta } = parseBarraObservacao(b.observacao);
+  const raw =
+    b.mes_referencia ||
+    meta.mes_referencia ||
+    b.data_referencia?.slice(0, 7) ||
+    meta.data_referencia?.slice(0, 7) ||
+    (b.horario_registro
+      ? new Date(b.horario_registro).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)
+      : '');
+  return raw || '';
+};
+
+const sumMetrosBarras = (list: Barra[]): number =>
+  list.reduce((acc, b) => {
+    if (b.tipo_registro === 'CAIXA' || (b.tem_caixa && !b.diametro)) return acc;
+    return acc + (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
+  }, 0);
+
+const formatMesLabel = (mesRef: string): string => {
+  if (!mesRef || !/^\d{4}-\d{2}$/.test(mesRef)) return mesRef;
+  const [year, month] = mesRef.split('-');
+  const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const idx = Number(month) - 1;
+  return `${meses[idx] || month}/${year}`;
+};
 
 const getEquipeList = (
   list?: Array<{ id: string; nome: string }>,
@@ -71,7 +99,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const [activeTab, setActiveTab] = useState<'fotos' | 'mapa'>(() => {
     return (localStorage.getItem(`tecnodrill_tab_${servicoId}`) as 'fotos' | 'mapa') || 'fotos';
   });
+  const currentMesRef = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
   const [filterType, setFilterType] = useState<'TODOS' | 'COM_CAIXA' | 'SEM_CAIXA'>('TODOS');
+  const [mesFilter, setMesFilter] = useState<string>(currentMesRef);
   const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
 
   // Modals
@@ -439,23 +469,32 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const barrasVisiveis = isGestor
     ? barras
     : barras.filter(b => {
-        const { meta } = parseBarraObservacao(b.observacao);
         const isMine = canReadRegistro(user, b);
         if (!isMine) return false;
 
         // Visualização permitida apenas a partir de Setembro de 2026
-        const mesRef = b.mes_referencia || meta.mes_referencia || b.data_referencia?.slice(0, 7) || meta.data_referencia?.slice(0, 7) || b.horario_registro?.slice(0, 7);
+        const mesRef = getBarraMesRef(b);
         if (mesRef && mesRef < '2026-09') return false;
 
         return true;
       });
 
-  const metrosTecnico = barrasVisiveis.reduce((acc, b) => {
-    if (b.tipo_registro === 'CAIXA' || (b.tem_caixa && !b.diametro)) return acc;
-    return acc + (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
-  }, 0);
-  const totalComCaixaVisiveis = barrasVisiveis.filter(b => b.tem_caixa).length;
-  const totalSemCaixaVisiveis = barrasVisiveis.length - totalComCaixaVisiveis;
+  const availableMonths = Array.from(
+    new Set([currentMesRef, ...barrasVisiveis.map(getBarraMesRef).filter(Boolean)])
+  ).sort((a, b) => b.localeCompare(a));
+
+  const barrasMesAtual = barrasVisiveis.filter(b => getBarraMesRef(b) === currentMesRef);
+  const metrosMesAtual = sumMetrosBarras(barrasMesAtual);
+  const metrosTecnicoAcumulado = sumMetrosBarras(barrasVisiveis);
+
+  const barrasPeriodo =
+    mesFilter === 'ALL'
+      ? barrasVisiveis
+      : barrasVisiveis.filter(b => getBarraMesRef(b) === mesFilter);
+
+  const metrosTecnico = sumMetrosBarras(barrasPeriodo);
+  const totalComCaixaVisiveis = barrasPeriodo.filter(b => b.tem_caixa).length;
+  const totalSemCaixaVisiveis = barrasPeriodo.length - totalComCaixaVisiveis;
 
   // Cálculos Oficiais do Serviço
   const metrosExecutadosTotal = furo?.comprimento_furo !== undefined
@@ -548,8 +587,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const custoMetro = Number(servico.custo_metro) || 0;
   const custoEquipeTotal = metrosExecutadosTotal * custoMetro * 2;
 
-  // Filtragem de Barras Visíveis
-  const filteredBarras = barrasVisiveis
+  // Filtragem de Barras Visíveis (respeitando o filtro de mês/período)
+  const filteredBarras = barrasPeriodo
     .filter(b => {
       if (filterType === 'COM_CAIXA') return b.tem_caixa;
       if (filterType === 'SEM_CAIXA') return !b.tem_caixa;
@@ -942,7 +981,94 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         </div>
       )}
 
-      {/* 3. OVERVIEW CARDS ROW */}
+      {/* 3. FILTRO DE PERÍODO (MÊS) + OVERVIEW CARDS ROW */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius-md)',
+          padding: '10px 14px',
+          boxShadow: 'var(--shadow-sm)'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase' }}>
+          <Calendar size={14} style={{ color: 'var(--primary)' }} />
+          <span>Período exibido:</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setMesFilter(currentMesRef)}
+            style={{
+              padding: '5px 12px',
+              borderRadius: '20px',
+              fontSize: '11px',
+              fontWeight: 700,
+              backgroundColor: mesFilter === currentMesRef ? 'var(--primary)' : 'var(--bg-app)',
+              color: mesFilter === currentMesRef ? '#FFFFFF' : 'var(--text-muted)',
+              border: `1px solid ${mesFilter === currentMesRef ? 'var(--primary)' : 'var(--border-color)'}`,
+              cursor: 'pointer'
+            }}
+          >
+            Mês Atual ({formatMesLabel(currentMesRef)})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMesFilter('ALL')}
+            style={{
+              padding: '5px 12px',
+              borderRadius: '20px',
+              fontSize: '11px',
+              fontWeight: 700,
+              backgroundColor: mesFilter === 'ALL' ? 'var(--primary)' : 'var(--bg-app)',
+              color: mesFilter === 'ALL' ? '#FFFFFF' : 'var(--text-muted)',
+              border: `1px solid ${mesFilter === 'ALL' ? 'var(--primary)' : 'var(--border-color)'}`,
+              cursor: 'pointer'
+            }}
+          >
+            Todo o Histórico
+          </button>
+
+          {availableMonths.filter(m => m !== currentMesRef).length > 0 && (
+            <select
+              aria-label="Selecionar mês"
+              value={mesFilter !== 'ALL' && mesFilter !== currentMesRef ? mesFilter : ''}
+              onChange={(e) => {
+                if (e.target.value) setMesFilter(e.target.value);
+              }}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '20px',
+                fontSize: '11px',
+                fontWeight: 700,
+                backgroundColor: mesFilter !== 'ALL' && mesFilter !== currentMesRef ? 'var(--primary)' : 'var(--bg-app)',
+                color: mesFilter !== 'ALL' && mesFilter !== currentMesRef ? '#FFFFFF' : 'var(--text-muted)',
+                border: `1px solid ${mesFilter !== 'ALL' && mesFilter !== currentMesRef ? 'var(--primary)' : 'var(--border-color)'}`,
+                cursor: 'pointer',
+                outline: 'none'
+              }}
+            >
+              <option value="" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}>
+                Outro mês...
+              </option>
+              {availableMonths
+                .filter(m => m !== currentMesRef)
+                .map(m => (
+                  <option key={m} value={m} style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}>
+                    {formatMesLabel(m)}
+                  </option>
+                ))}
+            </select>
+          )}
+        </div>
+      </div>
+
       <div 
         style={{
           display: 'grid',
@@ -950,7 +1076,28 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           gap: '12px'
         }}
       >
-        {/* Card 1: Progresso / Meus Metros */}
+        {/* Card Fixo: Produção do Mês Atual (sempre visível para evitar confusão com acumulado) */}
+        <div
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid rgba(240, 90, 34, 0.45)',
+            borderRadius: 'var(--radius-md)',
+            padding: '14px 16px',
+            boxShadow: 'var(--shadow-sm)'
+          }}
+        >
+          <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', display: 'block' }}>
+            {isGestor ? `Produção do Mês (${formatMesLabel(currentMesRef)})` : `Meus Metros no Mês (${formatMesLabel(currentMesRef)})`}
+          </span>
+          <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--primary)', display: 'block', margin: '4px 0' }}>
+            {metrosMesAtual.toFixed(1)}m
+          </strong>
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            {barrasMesAtual.length} apontamento{barrasMesAtual.length === 1 ? '' : 's'} neste mês
+          </span>
+        </div>
+
+        {/* Card 1: Progresso / Meus Metros no Período */}
         <div 
           style={{
             backgroundColor: 'var(--bg-card)',
@@ -961,7 +1108,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor ? 'Progresso do Serviço' : 'Meus Metros Apontados'}
+            {isGestor
+              ? 'Progresso do Serviço'
+              : mesFilter === 'ALL'
+                ? 'Meus Metros (Acumulado)'
+                : `Meus Metros (${formatMesLabel(mesFilter)})`}
           </span>
           {isGestor ? (
             <>
@@ -981,11 +1132,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             </>
           ) : (
             <>
-              <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--primary)', display: 'block', margin: '4px 0' }}>
+              <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', display: 'block', margin: '4px 0' }}>
                 {metrosTecnico.toFixed(1)}m
               </strong>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                Metros registrados por você
+                Acumulado total: {metrosTecnicoAcumulado.toFixed(1)}m ({barrasVisiveis.length} reg.)
               </span>
             </>
           )}
@@ -1002,7 +1153,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor ? 'Metros Realizados' : 'Meus Registros'}
+            {isGestor
+              ? 'Metros Realizados (Total)'
+              : mesFilter === 'ALL'
+                ? 'Meus Registros (Total)'
+                : `Meus Registros (${formatMesLabel(mesFilter)})`}
           </span>
           {isGestor ? (
             <>
@@ -1021,10 +1176,10 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           ) : (
             <>
               <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', display: 'block', margin: '4px 0' }}>
-                {barrasVisiveis.length}
+                {barrasPeriodo.length}
               </strong>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                Apontamentos no seu nome
+                {mesFilter === 'ALL' ? 'Apontamentos no seu nome' : `De ${barrasVisiveis.length} no acumulado`}
               </span>
             </>
           )}
@@ -1255,7 +1410,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  TODOS ({barrasVisiveis.length})
+                  TODOS ({barrasPeriodo.length})
                 </button>
 
                 <button
