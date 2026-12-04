@@ -101,7 +101,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   });
   const currentMesRef = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
   const [filterType, setFilterType] = useState<'TODOS' | 'COM_CAIXA' | 'SEM_CAIXA'>('TODOS');
-  const [mesFilter, setMesFilter] = useState<string>(currentMesRef);
+  const [mesFilter, setMesFilter] = useState<string>('ALL');
   const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
 
   // Modals
