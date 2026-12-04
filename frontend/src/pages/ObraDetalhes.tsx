@@ -497,12 +497,13 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const totalSemCaixaVisiveis = barrasPeriodo.length - totalComCaixaVisiveis;
 
   // Cálculos Oficiais do Serviço
-  const metrosExecutadosTotal = furo?.comprimento_furo !== undefined
-    ? furo.comprimento_furo
-    : barras.reduce((acc, b) => {
-        if (b.tipo_registro === 'CAIXA' || (b.tem_caixa && !b.diametro)) return acc;
-        return acc + (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
-      }, 0);
+  // Fonte da verdade: soma dos registros (barras). O campo furo.comprimento_furo
+  // pode ficar desatualizado no banco e só é usado se ainda não houver registros carregados.
+  const metrosSomaBarras = barras.reduce((acc, b) => {
+    if (b.tipo_registro === 'CAIXA' || (b.tem_caixa && !b.diametro)) return acc;
+    return acc + (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
+  }, 0);
+  const metrosExecutadosTotal = barras.length > 0 ? metrosSomaBarras : (furo?.comprimento_furo || 0);
   const metrosTotalPrevisto = servico.metragem_prevista_total || 54;
   const percentualConcluido = Math.min(100, Math.round((metrosExecutadosTotal / (metrosTotalPrevisto || 1)) * 100));
   const totalComCaixa = barras.filter(b => b.tem_caixa).length;
