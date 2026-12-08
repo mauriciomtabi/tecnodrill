@@ -34,6 +34,7 @@ import {
   AlertTriangle,
   Zap
 } from 'lucide-react';
+import { diametrosParaTecnico, encontrarItemTabela } from '../utils/diametroFaixas';
 
 interface RodEntryModalProps {
   isOpen: boolean;
@@ -72,8 +73,9 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
 
   // Dados Técnicos
   const [diametro, setDiametro] = useState<string>(() => {
-    if (servico?.tabela_diametros && servico.tabela_diametros.length > 0) {
-      return servico.tabela_diametros[0].diametro;
+    const sugeridos = diametrosParaTecnico(servico?.tabela_diametros);
+    if (sugeridos.length > 0) {
+      return sugeridos[0];
     }
     if (servico?.diametro_furo_mm) return `${servico.diametro_furo_mm}mm`;
     return '150mm';
@@ -259,8 +261,9 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
         setCustomTipoCabo('');
         setFotosList([]);
         rawPhotosListRef.current = [];
-        const defaultDiam = (servico?.tabela_diametros && servico.tabela_diametros.length > 0)
-          ? servico.tabela_diametros[0].diametro
+        const sugeridosDiam = diametrosParaTecnico(servico?.tabela_diametros);
+        const defaultDiam = sugeridosDiam.length > 0
+          ? sugeridosDiam[0]
           : (servico?.diametro_furo_mm ? `${servico.diametro_furo_mm}mm` : '150mm');
         setDiametro(defaultDiam);
         setCustomDiametro('');
@@ -1834,14 +1837,15 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
 
               {/* Quick Chips */}
               {(() => {
-                const listaDiametrosBotoes = (servico?.tabela_diametros && servico.tabela_diametros.length > 0)
-                  ? Array.from(new Set(servico.tabela_diametros.map(t => t.diametro)))
+                const sugeridosTabela = diametrosParaTecnico(servico?.tabela_diametros);
+                const listaDiametrosBotoes = sugeridosTabela.length > 0
+                  ? sugeridosTabela
                   : COMMON_DIAMETERS;
 
                 return (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                     {listaDiametrosBotoes.map(d => {
-                      const itemTab = servico?.tabela_diametros?.find(t => t.diametro === d);
+                      const itemTab = servico?.tabela_diametros?.find(t => t.diametro === d) || encontrarItemTabela(servico?.tabela_diametros, d);
                       const isSelected = diametro === d;
                       return (
                         <button
