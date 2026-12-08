@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Servico, CenarioFinanceiro, Usuario, TipoServico, TabelaDiametroItem } from '../types';
 import { ApiService, sanitizeLocalidade } from '../services/api';
 import { generateWatermarkPreview } from '../utils/watermark';
+import { isFaixa, labelFaixa, limitesFaixa, validarFaixas } from '../utils/diametroFaixas';
 import { useModalBackButton } from '../hooks/useModalBackButton';
 import { X, Check, Search, ChevronDown, Calendar, TrendingUp, Clock, Edit, UserCheck, HardHat, Upload, Eye, Image as ImageIcon, Minus, Plus, Trash2 } from 'lucide-react';
 
@@ -400,6 +401,41 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     ]);
   };
 
+  const handleAddFaixa = () => {
+    const nextId = `faixa_${Date.now()}`;
+    const maxAtual = tabelaDiametros
+      .filter(isFaixa)
+      .reduce((acc, it) => Math.max(acc, limitesFaixa(it).max), 0);
+    const min = maxAtual > 0 ? maxAtual + 1 : 100;
+    const max = min + 80;
+    setTabelaDiametros(prev => [
+      ...prev,
+      {
+        id: nextId,
+        tipo: 'FAIXA',
+        diametro_min_mm: min,
+        diametro_max_mm: max,
+        diametro: labelFaixa(min, max),
+        diametro_mm: min,
+        metragem_prevista: 500,
+        valor_metro: Number(valorMetro) || 180
+      }
+    ]);
+  };
+
+  const handleToggleTipoLinha = (index: number) => {
+    setTabelaDiametros(prev => prev.map((item, i) => {
+      if (i !== index) return item;
+      if (isFaixa(item)) {
+        const base = Number(item.diametro_min_mm) || Number(item.diametro_mm) || 150;
+        const diam = `${base}mm`;
+        return { ...item, tipo: 'EXATO', diametro: diam, diametro_mm: base, diametro_min_mm: undefined, diametro_max_mm: undefined };
+      }
+      const base = Number(item.diametro_mm) || parseFloat(String(item.diametro).replace(/[^\d.]/g, '')) || 100;
+      return { ...item, tipo: 'FAIXA', diametro_min_mm: base, diametro_max_mm: base + 80, diametro: labelFaixa(base, base + 80), diametro_mm: base };
+    }));
+  };
+
   const handleRemoveDiametro = (index: number) => {
     if (tabelaDiametros.length <= 1) return;
     setTabelaDiametros(prev => prev.filter((_, i) => i !== index));
@@ -409,6 +445,11 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     setTabelaDiametros(prev => prev.map((item, i) => {
       if (i !== index) return item;
       const updated = { ...item, ...updates };
+      if (isFaixa(updated)) {
+        updated.diametro = labelFaixa(updated.diametro_min_mm, updated.diametro_max_mm);
+        updated.diametro_mm = Number(updated.diametro_min_mm) || 0;
+        return updated;
+      }
       if (updates.diametro && updates.diametro !== 'PERSONALIZADO') {
         const num = parseFloat(updates.diametro.replace(/[^\d.]/g, ''));
         if (!isNaN(num)) updated.diametro_mm = num;
@@ -430,6 +471,14 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (cenario === 'VALOR_METRO') {
+      const erroFaixa = validarFaixas(tabelaDiametros);
+      if (erroFaixa) {
+        setFormError(erroFaixa);
+        return;
+      }
+    }
 
     const mTotal = Number(metragemPrevista) || 1000;
     const mDia = Number(metaDiaria) || 100;
@@ -1269,9 +1318,32 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                           Tabela de Diâmetros, Metragens & Preços *
                         </label>
                         <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                          Cadastre os diâmetros contratados nesta obra com suas respectivas metragens previstas e valores por metro
+                          Cadastre os diâmetros contratados (ou faixas da LPU, ex.: 100 a 180mm) com metragens previstas e valores por metro
                         </span>
                       </div>
+                      <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={handleAddFaixa}
+                        title="Adicionar uma faixa de diâmetros com o mesmo valor (LPU)"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '6px 10px',
+                          backgroundColor: 'transparent',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '6px',
+                          color: 'var(--text-main)',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease'
+                        }}
+                      >
+                        <Plus size={14} />
+                        Adicionar Faixa
+                      </button>
                       <button
                         type="button"
                         onClick={handleAddDiametro}
@@ -1293,13 +1365,15 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                         <Plus size={14} />
                         Adicionar Diâmetro
                       </button>
+                      </div>
                     </div>
 
                     {/* Lista Dinâmica de Diâmetros */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
                       {tabelaDiametros.map((item, index) => {
                         const subtotal = (Number(item.metragem_prevista) || 0) * (Number(item.valor_metro) || 0);
-                        const isCustom = !DIAMETROS_OPCOES.slice(0, -1).includes(item.diametro);
+                        const linhaFaixa = isFaixa(item);
+                        const isCustom = !linhaFaixa && !DIAMETROS_OPCOES.slice(0, -1).includes(item.diametro);
 
                         return (
                           <div
@@ -1315,12 +1389,78 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                               border: '1px solid var(--border-color)'
                             }}
                           >
-                            {/* Coluna 1: Diâmetro */}
+                            {/* Coluna 1: Diâmetro (único) ou Faixa de diâmetros */}
                             <div>
-                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
-                                Diâmetro
-                              </span>
-                              {!isCustom ? (
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' }}>
+                                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                                  {linhaFaixa ? 'Faixa (mm)' : 'Diâmetro'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTipoLinha(index)}
+                                  title={linhaFaixa ? 'Trocar para um diâmetro único' : 'Trocar para uma faixa de diâmetros'}
+                                  style={{
+                                    border: 'none',
+                                    background: 'none',
+                                    padding: 0,
+                                    fontSize: '9.5px',
+                                    fontWeight: 700,
+                                    color: 'var(--primary)',
+                                    cursor: 'pointer',
+                                    textTransform: 'uppercase',
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                >
+                                  {linhaFaixa ? 'Usar único' : 'Usar faixa'}
+                                </button>
+                              </div>
+                              {linhaFaixa ? (
+                                <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={item.diametro_min_mm || ''}
+                                    onChange={(e) => handleUpdateDiametro(index, { diametro_min_mm: Number(e.target.value) || 0 })}
+                                    placeholder="De"
+                                    required
+                                    style={{
+                                      width: '100%',
+                                      minWidth: 0,
+                                      padding: '6px 6px',
+                                      fontSize: '12.5px',
+                                      fontWeight: 700,
+                                      borderRadius: '6px',
+                                      border: '1px solid var(--border-color)',
+                                      backgroundColor: 'var(--bg-app)',
+                                      color: 'var(--text-main)',
+                                      fontFamily: 'var(--font-mono)'
+                                    }}
+                                  />
+                                  <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 700 }}>a</span>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={item.diametro_max_mm || ''}
+                                    onChange={(e) => handleUpdateDiametro(index, { diametro_max_mm: Number(e.target.value) || 0 })}
+                                    placeholder="Até"
+                                    required
+                                    style={{
+                                      width: '100%',
+                                      minWidth: 0,
+                                      padding: '6px 6px',
+                                      fontSize: '12.5px',
+                                      fontWeight: 700,
+                                      borderRadius: '6px',
+                                      border: '1px solid var(--border-color)',
+                                      backgroundColor: 'var(--bg-app)',
+                                      color: 'var(--text-main)',
+                                      fontFamily: 'var(--font-mono)'
+                                    }}
+                                  />
+                                </div>
+                              ) : !isCustom ? (
                                 <select
                                   value={item.diametro}
                                   onChange={(e) => {
@@ -1486,6 +1626,14 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                         );
                       })}
                     </div>
+                    {(() => {
+                      const erroFaixa = validarFaixas(tabelaDiametros);
+                      return erroFaixa ? (
+                        <div style={{ fontSize: '11.5px', color: '#F5B7B1', backgroundColor: 'rgba(231, 76, 60, 0.12)', border: '1px solid var(--danger)', borderRadius: '6px', padding: '8px 10px', marginBottom: '10px' }}>
+                          {erroFaixa}
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
                 )}
 
