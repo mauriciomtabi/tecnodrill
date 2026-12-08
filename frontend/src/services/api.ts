@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { withPrivatePhotos } from './privatePhotos';
 import { OfflineDatabase } from './offlineDatabase';
+import { encontrarItemTabela } from '../utils/diametroFaixas';
 import { Usuario, Servico, Furo, Barra, DashboardGestorMetrics, ResumoFinanceiroServico, PerfilUsuario, TipoServico, TipoRegistroBarra, TerceiroLancamento, TabelaDiametroItem } from '../types';
 
 export interface ServicoMetaTag {
@@ -34,16 +35,8 @@ export function calcularValorMetroBarra(
     const tabela = servico.tabela_diametros;
     if (tabela && Array.isArray(tabela) && tabela.length > 0) {
       if (diametroBarra) {
-        const rawNum = parseFloat(String(diametroBarra).replace(/[^\d.]/g, ''));
-        const normStr = String(diametroBarra).toLowerCase().trim();
-
-        // Busca exata por número em mm ou string correspondente
-        const match = tabela.find(item => {
-          if (item.diametro_mm && rawNum && item.diametro_mm === rawNum) return true;
-          const itemNum = parseFloat(String(item.diametro).replace(/[^\d.]/g, ''));
-          if (itemNum && rawNum && itemNum === rawNum) return true;
-          return item.diametro?.toLowerCase().trim() === normStr;
-        });
+        // Busca o diâmetro exato e, se não houver, a faixa (LPU) que contém o diâmetro
+        const match = encontrarItemTabela(tabela, diametroBarra);
 
         if (match && Number(match.valor_metro) > 0) {
           return Number(match.valor_metro);
