@@ -87,6 +87,31 @@ export function extrairDataBarra(b: any, meta?: any): {
   };
 }
 
+/** Faixas de diâmetro (LPU): acha linha exata ou a faixa que contém o diâmetro. */
+function acharItemTabelaDiametro(tabela: any[], diametro: any): any {
+  if (!tabela || !Array.isArray(tabela) || !tabela.length || diametro === null || diametro === undefined || String(diametro).trim() === '') return undefined;
+  // Busca exata: mesma regra de antes das faixas
+  const rawNum = parseFloat(String(diametro).replace(/[^\d.]/g, ''));
+  const normStr = String(diametro).toLowerCase().trim();
+  const exato = tabela.find((it: any) => {
+    if (it && it.tipo === 'FAIXA') return false;
+    if (it.diametro_mm && rawNum && it.diametro_mm === rawNum) return true;
+    const itNum = parseFloat(String(it.diametro).replace(/[^\d.]/g, ''));
+    if (itNum && rawNum && itNum === rawNum) return true;
+    return String(it.diametro || '').toLowerCase().trim() === normStr;
+  });
+  if (exato) return exato;
+  const mNum = String(diametro).replace(',', '.').match(/\d+(\.\d+)?/);
+  const num = mNum ? parseFloat(mNum[0]) : 0;
+  if (!num) return undefined;
+  return tabela.find((it: any) => {
+    if (!it || it.tipo !== 'FAIXA') return false;
+    const a = Number(it.diametro_min_mm) || 0, b = Number(it.diametro_max_mm) || 0;
+    const min = Math.min(a, b), max = Math.max(a, b);
+    return max > 0 && num >= min && num <= max;
+  });
+}
+
 /**
  * Calcula o valor por metro da barra respeitando os 3 cenários comerciais da TecnoDrill
  */
@@ -107,14 +132,7 @@ export function calcularValorMetroBarra(s: any, b: any): number {
     }
     if (tabela && Array.isArray(tabela) && tabela.length > 0) {
       if (b.diametro) {
-        const rawNum = parseFloat(String(b.diametro || '').replace(/[^\d.]/g, ''));
-        const normStr = String(b.diametro || '').toLowerCase().trim();
-        const matchItem = tabela.find((it: any) => {
-          if (it.diametro_mm && rawNum && it.diametro_mm === rawNum) return true;
-          const itNum = parseFloat(String(it.diametro).replace(/[^\d.]/g, ''));
-          if (itNum && rawNum && itNum === rawNum) return true;
-          return String(it.diametro || '').toLowerCase().trim() === normStr;
-        });
+        const matchItem = acharItemTabelaDiametro(tabela, b.diametro);
         if (matchItem && Number(matchItem.valor_metro) > 0) {
           return Number(matchItem.valor_metro);
         }
