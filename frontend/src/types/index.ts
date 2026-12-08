@@ -22,6 +22,10 @@ export interface TabelaDiametroItem {
   diametro_mm: number;
   metragem_prevista: number;
   valor_metro: number;
+  /** 'EXATO' (padrão) = um diâmetro; 'FAIXA' = vale de diametro_min_mm até diametro_max_mm */
+  tipo?: 'EXATO' | 'FAIXA';
+  diametro_min_mm?: number;
+  diametro_max_mm?: number;
 }
 
 export interface Servico {
