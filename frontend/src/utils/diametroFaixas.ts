@@ -46,17 +46,21 @@ export function encontrarItemTabela<T extends Partial<TabelaDiametroItem>>(
   if (!tabela || !Array.isArray(tabela) || tabela.length === 0) return undefined;
   if (diametro === null || diametro === undefined || String(diametro).trim() === '') return undefined;
 
-  const num = extrairDiametroMm(diametro);
+  // Busca exata: mesma regra que o sistema já usava antes das faixas (não alterar)
+  const rawNum = parseFloat(String(diametro).replace(/[^\d.]/g, ''));
   const normStr = String(diametro).toLowerCase().trim();
 
   const exato = tabela.find(item => {
     if (isFaixa(item)) return false;
-    if (item.diametro_mm && num && Number(item.diametro_mm) === num) return true;
-    const itemNum = extrairDiametroMm(item.diametro);
-    if (itemNum && num && itemNum === num) return true;
-    return String(item.diametro || '').toLowerCase().trim() === normStr;
+    if (item.diametro_mm && rawNum && item.diametro_mm === rawNum) return true;
+    const itemNum = parseFloat(String(item.diametro).replace(/[^\d.]/g, ''));
+    if (itemNum && rawNum && itemNum === rawNum) return true;
+    return item.diametro?.toLowerCase().trim() === normStr;
   });
   if (exato) return exato;
+
+  // Faixas (LPU): só entram se a obra tiver faixas cadastradas
+  const num = extrairDiametroMm(diametro);
 
   if (!num) return undefined;
   return tabela.find(item => {
@@ -68,7 +72,8 @@ export function encontrarItemTabela<T extends Partial<TabelaDiametroItem>>(
 
 /** Chave estável de uma linha da tabela (para agrupar metros executados). */
 export function chaveItemTabela(item: Partial<TabelaDiametroItem>): string {
-  return item.id || (isFaixa(item) ? labelFaixa(item.diametro_min_mm, item.diametro_max_mm) : String(item.diametro || ''));
+  if (isFaixa(item)) return item.id || labelFaixa(item.diametro_min_mm, item.diametro_max_mm);
+  return String(item.diametro || '');
 }
 
 /** Catálogo de diâmetros comerciais usado para sugerir botões ao técnico dentro de uma faixa. */
@@ -80,6 +85,10 @@ export const CATALOGO_DIAMETROS_MM = [40, 50, 63, 75, 90, 100, 110, 125, 140, 15
  */
 export function diametrosParaTecnico(tabela?: Partial<TabelaDiametroItem>[] | null): string[] {
   if (!tabela || tabela.length === 0) return [];
+  // Obra sem faixas: exatamente a mesma lista e ordem de sempre
+  if (!tabela.some(isFaixa)) {
+    return Array.from(new Set(tabela.map(t => t.diametro as string)));
+  }
   const lista: { label: string; num: number }[] = [];
   const add = (label: string) => {
     const num = extrairDiametroMm(label);
