@@ -1380,7 +1380,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                             key={item.id || `item_${index}`}
                             style={{
                               display: 'grid',
-                              gridTemplateColumns: '1.2fr 1fr 1fr 1.1fr 36px',
+                              gridTemplateColumns: linhaFaixa ? '1.9fr 0.9fr 1fr 1fr 32px' : '1.2fr 1fr 1fr 1.1fr 36px',
                               gap: '8px',
                               alignItems: 'center',
                               backgroundColor: 'var(--bg-card)',
@@ -1393,7 +1393,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                             <div>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' }}>
                                 <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                                  {linhaFaixa ? 'Faixa (mm)' : 'Diâmetro'}
+                                  {linhaFaixa ? 'Faixa mm' : 'Diâmetro'}
                                 </span>
                                 <button
                                   type="button"
@@ -1426,9 +1426,10 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                                     required
                                     style={{
                                       width: '100%',
-                                      minWidth: 0,
-                                      padding: '6px 6px',
+                                      minWidth: '52px',
+                                      padding: '6px 4px',
                                       fontSize: '12.5px',
+                                      textAlign: 'center',
                                       fontWeight: 700,
                                       borderRadius: '6px',
                                       border: '1px solid var(--border-color)',
@@ -1448,9 +1449,10 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                                     required
                                     style={{
                                       width: '100%',
-                                      minWidth: 0,
-                                      padding: '6px 6px',
+                                      minWidth: '52px',
+                                      padding: '6px 4px',
                                       fontSize: '12.5px',
+                                      textAlign: 'center',
                                       fontWeight: 700,
                                       borderRadius: '6px',
                                       border: '1px solid var(--border-color)',
