@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Servico, Furo, Barra, Veiculo } from '../types';
 import { ApiService, sanitizeLocalidade, parseBarraObservacao, calcularValorMetroBarra } from '../services/api';
+import { encontrarItemTabela, chaveItemTabela, isFaixa, labelFaixa } from '../utils/diametroFaixas';
 import { ManutencaoService, AlertaVeiculo } from '../services/manutencaoService';
 import { useAuth } from '../context/AuthContext';
 import { RodEntryModal } from '../components/RodEntryModal';
@@ -555,6 +556,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
 
       let matchedKey = '';
       for (const item of servico.tabela_diametros) {
+        if (isFaixa(item)) continue;
         if (item.diametro_mm && numRaw && item.diametro_mm === numRaw) {
           matchedKey = item.diametro;
           break;
@@ -564,13 +566,18 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           break;
         }
       }
+      // Faixas (LPU): se não casou com diâmetro exato, procura a faixa que contém o diâmetro
+      if (!matchedKey) {
+        const itemFaixa = encontrarItemTabela(servico.tabela_diametros.filter(isFaixa), dRaw);
+        if (itemFaixa) matchedKey = chaveItemTabela(itemFaixa);
+      }
 
       const chave = matchedKey || (dRaw || 'Outros');
       mapMetrosExecutados.set(chave, (mapMetrosExecutados.get(chave) || 0) + m);
     }
 
     return servico.tabela_diametros.map(item => {
-      const exec = mapMetrosExecutados.get(item.diametro) || 0;
+      const exec = mapMetrosExecutados.get(chaveItemTabela(item)) || 0;
       const prev = Number(item.metragem_prevista) || 0;
       const pct = prev > 0 ? Math.min(100, Math.round((exec / prev) * 100)) : 0;
       const faturamento = exec * (Number(item.valor_metro) || 0);
@@ -1285,7 +1292,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
             {progressoDiametros.map(p => (
               <div
-                key={p.diametro}
+                key={chaveItemTabela(p)}
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   border: '1px solid var(--border-color)',
@@ -1306,10 +1313,10 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                       fontSize: '12px',
                       fontWeight: 800
                     }}>
-                      {p.diametro}
+                      {isFaixa(p) ? `Ø ${labelFaixa(p.diametro_min_mm, p.diametro_max_mm)}` : p.diametro}
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                      R$ {p.valor_metro.toFixed(2)}/m
+                      R$ {Number(p.valor_metro || 0).toFixed(2)}/m
                     </span>
                   </div>
                   <span style={{
