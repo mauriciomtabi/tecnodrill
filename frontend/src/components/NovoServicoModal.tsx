@@ -1312,14 +1312,11 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                 
                                 {cenario === 'VALOR_METRO' && (
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                       <div>
-                        <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase' }}>
+                        <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                           Tabela de Diâmetros, Metragens & Preços *
                         </label>
-                        <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                          Cadastre os diâmetros contratados (ou faixas da LPU, ex.: 100 a 180mm) com metragens previstas e valores por metro
-                        </span>
                       </div>
                       <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                       <button
@@ -1380,7 +1377,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                             key={item.id || `item_${index}`}
                             style={{
                               display: 'grid',
-                              gridTemplateColumns: linhaFaixa ? '1.9fr 0.9fr 1fr 1fr 32px' : '1.2fr 1fr 1fr 1.1fr 36px',
+                              gridTemplateColumns: linhaFaixa ? '1.75fr 1fr 1fr 1fr 28px' : '1.2fr 1fr 1fr 1.1fr 36px',
                               gap: '8px',
                               alignItems: 'center',
                               backgroundColor: 'var(--bg-card)',
@@ -1392,7 +1389,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                             {/* Coluna 1: Diâmetro (único) ou Faixa de diâmetros */}
                             <div>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' }}>
-                                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                                   {linhaFaixa ? 'Faixa mm' : 'Diâmetro'}
                                 </span>
                                 <button
@@ -1534,7 +1531,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
 
                             {/* Coluna 2: Metragem Prevista (m) */}
                             <div>
-                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 Metragem (m)
                               </span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1564,7 +1561,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
 
                             {/* Coluna 3: Valor por Metro (R$) */}
                             <div>
-                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 Valor (R$/m)
                               </span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1594,7 +1591,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
 
                             {/* Coluna 4: Subtotal */}
                             <div>
-                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                              <span style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 Subtotal
                               </span>
                               <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--success)', whiteSpace: 'nowrap', paddingTop: '6px' }}>
