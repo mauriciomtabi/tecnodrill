@@ -13,6 +13,8 @@ interface NovoServicoModalProps {
   onSave: (servicoData: Partial<Servico>) => Promise<void>;
   initialData?: Servico | null;
   loading?: boolean;
+  /** Abrir uma VISTORIA para convertê-la em obra (passa pelos 2 passos e salva como OBRA) */
+  converterEmObra?: boolean;
 }
 
 export const ESTADOS_BRASIL = [
@@ -53,9 +55,13 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
   onClose,
   onSave,
   initialData = null,
-  loading = false
+  loading = false,
+  converterEmObra = false
 }) => {
   const [currentStep, setCurrentStep] = useState(1);
+  // OBRA (padrão) ou VISTORIA (só registros fotográficos, sem valores)
+  const [categoria, setCategoria] = useState<'OBRA' | 'VISTORIA'>('OBRA');
+  const isVistoria = categoria === 'VISTORIA';
   const [formError, setFormError] = useState<string | null>(null);
 
   // Lista de Usuários do Sistema
@@ -266,11 +272,12 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
           }
         ]);
       }
+      setCategoria(initialData && !converterEmObra && initialData.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA');
       setCurrentStep(1);
       setFormError(null);
       setShowWatermarkPreviewModal(false);
     }
-  }, [isOpen, initialData]);
+  }, [isOpen, initialData, converterEmObra]);
 
   // Carregar cidades do IBGE sempre que a UF mudar
   useEffect(() => {
@@ -465,6 +472,11 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
       return;
     }
     setFormError(null);
+    if (isVistoria) {
+      // Vistoria não tem passo de metas/valores: salva direto
+      handleFinalSubmit(e);
+      return;
+    }
     setCurrentStep(2);
   };
 
@@ -472,7 +484,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     e.preventDefault();
     setFormError(null);
 
-    if (cenario === 'VALOR_METRO') {
+    if (!isVistoria && cenario === 'VALOR_METRO') {
       const erroFaixa = validarFaixas(tabelaDiametros);
       if (erroFaixa) {
         setFormError(erroFaixa);
@@ -512,7 +524,24 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
 
       const localCompleto = sanitizeLocalidade(rawLocal, finalCidade, finalUf);
 
+      // VISTORIA: sem valores (metas e retorno zerados até virar obra)
+      const financeiro: Partial<Servico> = isVistoria
+        ? {
+            cenario_financeiro: 'VALOR_METRO',
+            valor_metro: 0,
+            tabela_diametros: [],
+            fator_financeiro: 0,
+            diametro_furo_mm: 0,
+            valor_total_fechado: 0,
+            metragem_prevista_total: 1000,
+            tipo_meta: 'DIARIA',
+            meta_metros: 0,
+            custo_metro: 0
+          }
+        : {};
+
       await onSave({
+        categoria,
         nome: nome.toUpperCase().trim(),
         cliente: cliente.trim(),
         logo_cliente: logoCliente || undefined,
@@ -537,7 +566,8 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
         metragem_prevista_total: cenario === 'VALOR_METRO' && tabelaDiametros.length > 0 ? tabelaDiametros.reduce((acc, it) => acc + (Number(it.metragem_prevista) || 0), 0) : mTotal,
         tipo_meta: 'DIARIA',
         meta_metros: mDia,
-        custo_metro: Number(custoMetro) || 0
+        custo_metro: Number(custoMetro) || 0,
+        ...financeiro
       });
       onClose();
       setCurrentStep(1);
@@ -642,10 +672,14 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
         >
           <div>
             <h2 style={{ fontSize: '17px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-              {initialData ? `Editar Serviço (${initialData.id})` : 'Novo Serviço'}
+              {initialData
+                ? (converterEmObra ? `Converter em Obra (${initialData.id})` : isVistoria ? `Editar Vistoria (${initialData.id})` : `Editar Serviço (${initialData.id})`)
+                : (isVistoria ? 'Nova Vistoria' : 'Novo Serviço')}
             </h2>
             <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-              {currentStep === 1 
+              {isVistoria
+                ? 'Informações, Equipe e Localização (sem valores)'
+                : currentStep === 1 
                 ? 'Passo 1 de 2: Informações, Equipe e Localização' 
                 : 'Passo 2 de 2: Metas de Perfuração & Retorno Financeiro'}
             </span>
@@ -681,6 +715,44 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
           {/* PASSO 1: INFORMAÇÕES GERAIS, EQUIPE E LOCALIZAÇÃO */}
           {currentStep === 1 && (
             <form id="step1-form" onSubmit={handleNext} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+              {/* Tipo de cadastro: Obra ou Vistoria (só ao criar) */}
+              {!initialData && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', marginBottom: '6px', whiteSpace: 'nowrap' }}>
+                    Tipo de Cadastro
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    {([
+                      { valor: 'OBRA', titulo: 'Obra', texto: 'Com metas e valores' },
+                      { valor: 'VISTORIA', titulo: 'Vistoria', texto: 'Só registros fotográficos' }
+                    ] as const).map(op => {
+                      const ativo = categoria === op.valor;
+                      return (
+                        <button
+                          key={op.valor}
+                          type="button"
+                          onClick={() => setCategoria(op.valor)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: `1.5px solid ${ativo ? 'var(--primary)' : 'var(--border-color)'}`,
+                            backgroundColor: ativo ? 'rgba(240, 90, 34, 0.08)' : 'var(--bg-app)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '2px'
+                          }}
+                        >
+                          <span style={{ fontSize: '13px', fontWeight: 800, color: ativo ? 'var(--primary)' : 'var(--text-main)', whiteSpace: 'nowrap' }}>{op.titulo}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{op.texto}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               
               {/* Nome do Serviço */}
               <div>
@@ -1803,8 +1875,14 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                 className="header-action-btn"
                 style={{ padding: '9px 20px', fontSize: '13px' }}
               >
-                <span>Avançar para Metas</span>
-                <span>→</span>
+                {isVistoria ? (
+                  <span>{loading ? 'Salvando...' : initialData ? 'Salvar Vistoria' : 'Criar Vistoria'}</span>
+                ) : (
+                  <>
+                    <span>Avançar para Metas</span>
+                    <span>→</span>
+                  </>
+                )}
               </button>
             </>
           ) : (
@@ -1825,7 +1903,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                 className="header-action-btn"
                 style={{ padding: '9px 22px', fontSize: '13px' }}
               >
-                {loading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Serviço'}
+                {loading ? 'Salvando...' : converterEmObra ? 'Converter em Obra' : initialData ? 'Salvar Alterações' : 'Criar Serviço'}
               </button>
             </>
           )}
