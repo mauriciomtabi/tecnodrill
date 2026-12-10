@@ -1,3 +1,4 @@
+import { isPerfilGestao } from '../utils/perfis';
 import { supabase } from './supabaseClient';
 import { withPrivatePhotos } from './privatePhotos';
 import { OfflineDatabase } from './offlineDatabase';
@@ -1444,7 +1445,7 @@ export class ApiService {
       }
     }
 
-    const gestor = ['ADMIN', 'GESTOR'].includes(this.getUsuarioAtual()?.perfil || '');
+    const gestor = isPerfilGestao(this.getUsuarioAtual()?.perfil);
     if (needsRecalculation && gestor) {
       return await this.resequenceBarras(furoId);
     }
@@ -1455,7 +1456,7 @@ export class ApiService {
   }
 
   public static async resequenceBarras(furoId: string): Promise<Barra[]> {
-    if (!['ADMIN', 'GESTOR'].includes(this.getUsuarioAtual()?.perfil || '')) return this.getBarras(furoId);
+    if (!isPerfilGestao(this.getUsuarioAtual()?.perfil)) return this.getBarras(furoId);
     const { data: existing, error } = await supabase
       .from('tecnodrill_barras')
       .select('*')
