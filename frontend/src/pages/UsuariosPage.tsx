@@ -699,7 +699,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     required
                   >
                     {podeVerValores(user?.perfil) && <option value="GESTOR">Gestor</option>}
-                    <option value="GESTOR_OPERACAO">Gestor Operação (sem valores)</option>
+                    <option value="GESTOR_OPERACAO">Gestor Operação</option>
                     <option value="NAVEGADOR">Navegador</option>
                     <option value="OPERADOR">Operador</option>
                   </select>
