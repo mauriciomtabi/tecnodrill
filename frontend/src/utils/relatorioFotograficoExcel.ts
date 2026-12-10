@@ -3,6 +3,7 @@ import { Servico, Barra } from '../types';
 import { TECNODRILL_LOGO_BASE64 } from './tecnodrillLogoBase64';
 import { sanitizeLocalidade, parseBarraObservacao } from '../services/api';
 import { extrairDataBarra } from './relatorioMedicaoExcel';
+import { isRegistroVistoria } from './vistoria';
 
 // Paleta Oficial TecnoDrill
 const COLOR_TECNODRILL_ORANGE = 'FFF05A22';
@@ -685,7 +686,9 @@ export async function exportarRelatorioFotograficoExcel(
       ? `${dateInfo.dataFormatada} ${dateInfo.horarioStr}`
       : dateInfo.dataFormatada;
 
-    const tipoAtivStr = isCaixa
+    const tipoAtivStr = isRegistroVistoria(b) || meta?.tipo_registro === 'VISTORIA'
+      ? 'Vistoria'
+      : isCaixa
       ? `Caixa ${b.tipo_caixa || ''}`
       : (b.tipo_registro === 'LANCAMENTO_CABO' || meta?.tipo_registro === 'LANCAMENTO_CABO')
         ? `Lançamento de Cabo${(b.tipo_cabo || meta?.tipo_cabo) ? ` (${b.tipo_cabo || meta?.tipo_cabo})` : ''}`
