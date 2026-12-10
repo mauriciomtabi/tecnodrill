@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Servico, Furo, Barra } from '../types';
 import { ApiService } from '../services/api';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { OfflineSyncService } from '../services/offlineSync';
 import { RodEntryModal } from '../components/RodEntryModal';
 import { MetaCelebration } from '../components/MetaCelebration';
@@ -567,7 +568,7 @@ export const CampoNavigator: React.FC<CampoNavigatorProps> = ({ onVerFichaOficia
                         </span>
                       ) : (
                         <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary)', backgroundColor: 'rgba(240, 90, 34, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
-                          +{b.metros || 3}m (Total: {b.metros_acumulados}m)
+                          {isRegistroVistoria(b) ? 'Registro de vistoria' : `+${b.metros || 3}m (Total: ${b.metros_acumulados}m)`}
                         </span>
                       )}
                       {b.diametro && (
