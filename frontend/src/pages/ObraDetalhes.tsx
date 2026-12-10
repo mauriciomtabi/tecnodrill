@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores } from '../utils/perfis';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -209,7 +210,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
     tipoMeta: 'DIARIA' | 'SEMANAL';
   }>({ metaMetros: 54, metrosAtingidos: 54, tipoMeta: 'DIARIA' });
 
-  const isGestor = user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(user?.perfil);
+  // Gestor Operação: acesso de gestão, mas sem valores (R$)
+  const verValores = podeVerValores(user?.perfil);
   const [showConverterModal, setShowConverterModal] = useState(false);
 
   const currentNavegadores = getEquipeList(servico?.navegadores, servico?.navegador_nome || furo?.navegador_nome, furo?.navegador_id);
@@ -808,7 +811,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           {isGestor && (
             <>
               {/* Vistoria: converter em obra (preenche metas e valores) */}
-              {servico.categoria === 'VISTORIA' && (
+              {servico.categoria === 'VISTORIA' && verValores && (
                 <button
                   onClick={() => setShowConverterModal(true)}
                   className="header-action-btn"
@@ -1126,7 +1129,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             </span>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-main)' }}>
               Somente registros fotográficos, sem metragem nem valores.
-              {isGestor && ' Quando aprovar, use "Converter em Obra" para definir metas e valores.'}
+              {isGestor && verValores && ' Quando aprovar, use "Converter em Obra" para definir metas e valores.'}
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -1272,8 +1275,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </span>
         </div>
 
-        {/* Card 4: Retorno Financeiro (Apenas Gestores/Admin - NUNCA para técnicos) */}
-        {isGestor && (
+        {/* Card 4: Retorno Financeiro (Apenas quem vê valores - NUNCA para técnicos) */}
+        {isGestor && verValores && (
           <div 
             style={{
               backgroundColor: 'var(--bg-card)',
@@ -1301,8 +1304,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </div>
         )}
 
-        {/* Card 5: Custo Operacional 2x (Apenas Gestores/Admin) */}
-        {isGestor && (
+        {/* Card 5: Custo Operacional 2x (Apenas quem vê valores) */}
+        {isGestor && verValores && (
           <div 
             style={{
               backgroundColor: 'var(--bg-card)',
@@ -1374,9 +1377,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     }}>
                       {isFaixa(p) ? `Ø ${labelFaixa(p.diametro_min_mm, p.diametro_max_mm)}` : p.diametro}
                     </span>
+                    {verValores && (
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                       R$ {Number(p.valor_metro || 0).toFixed(2)}/m
                     </span>
+                    )}
                   </div>
                   <span style={{
                     fontSize: '11px',
@@ -1403,9 +1408,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   <span style={{ color: 'var(--text-muted)' }}>
                     <strong>{p.executado.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}m</strong> de {p.metragem_prevista}m
                   </span>
+                  {verValores && (
                   <strong style={{ color: 'var(--success)' }}>
                     R$ {p.faturamento.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </strong>
+                  )}
                 </div>
               </div>
             ))}
@@ -1842,7 +1849,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                         </div>
 
                         {/* Valor na cara do card (Apenas Gestores/Admin) */}
-                        {isGestor && valorCard > 0 && (
+                        {isGestor && verValores && valorCard > 0 && (
                           <div style={{
                             marginTop: '4px',
                             padding: '4px 8px',
