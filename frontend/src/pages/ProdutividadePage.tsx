@@ -3,6 +3,7 @@ import { summarizeAuthorRevenue } from './produtividadeAuthors';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { ApiService, parseBarraObservacao, calcularValorMetroBarra } from '../services/api';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { canReadRegistro } from '../services/registroAccess';
 import { Servico, Barra, TipoServico } from '../types';
 import * as XLSX from 'xlsx';
@@ -109,7 +110,8 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
   const loadData = async () => {
     setLoading(true);
     try {
-      const servs = await ApiService.getServicos();
+      // Vistorias não entram em produtividade (sem metragem nem valores)
+      const servs = (await ApiService.getServicos()).filter(s => s.categoria !== 'VISTORIA');
       setServicos(servs);
 
       const barrasMap: Record<string, Barra[]> = {};
@@ -120,7 +122,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
             const bArrays = await Promise.all(
               furos.map(async (f) => {
                 const b = await ApiService.getBarrasAnalitico(f.id);
-                return b.map(item => ({
+                return b.filter(item => !isRegistroVistoria(item)).map(item => ({
                   ...item,
                   data_registro: item.data_registro || item.horario_registro || f.data_furo || ''
                 }));
