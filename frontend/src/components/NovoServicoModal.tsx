@@ -4,6 +4,7 @@ import { Servico, CenarioFinanceiro, Usuario, TipoServico, TabelaDiametroItem } 
 import { ApiService, sanitizeLocalidade } from '../services/api';
 import { generateWatermarkPreview } from '../utils/watermark';
 import { isFaixa, labelFaixa, limitesFaixa, validarFaixas } from '../utils/diametroFaixas';
+import { podeVerValores } from '../utils/perfis';
 import { useModalBackButton } from '../hooks/useModalBackButton';
 import { X, Check, Search, ChevronDown, Calendar, TrendingUp, Clock, Edit, UserCheck, HardHat, Upload, Eye, Image as ImageIcon, Minus, Plus, Trash2 } from 'lucide-react';
 
@@ -62,6 +63,8 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
   // OBRA (padrão) ou VISTORIA (só registros fotográficos, sem valores)
   const [categoria, setCategoria] = useState<'OBRA' | 'VISTORIA'>('OBRA');
   const isVistoria = categoria === 'VISTORIA';
+  // Gestor Operação: não vê nem altera valores (R$); só metas de metragem
+  const verValores = podeVerValores(ApiService.getUsuarioAtual()?.perfil);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Lista de Usuários do Sistema
@@ -105,6 +108,10 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
   const [metragemPrevista, setMetragemPrevista] = useState('1000');
   const [metaDiaria, setMetaDiaria] = useState('100');
   const [cenario, setCenario] = useState<CenarioFinanceiro>('VALOR_METRO');
+  // Metragem prevista vem da tabela de diâmetros (só quem vê valores edita a tabela)
+  const metragemPelaTabela = verValores
+    ? cenario === 'VALOR_METRO'
+    : !!(initialData && initialData.cenario_financeiro === 'VALOR_METRO' && (initialData.tabela_diametros || []).length > 0);
   const [tipoServico, setTipoServico] = useState<TipoServico>('TELECOM');
   const [minFotosRegistro, setMinFotosRegistro] = useState('2');
   const [osObrigatoria, setOsObrigatoria] = useState(false);
@@ -484,7 +491,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     e.preventDefault();
     setFormError(null);
 
-    if (!isVistoria && cenario === 'VALOR_METRO') {
+    if (!isVistoria && verValores && cenario === 'VALOR_METRO') {
       const erroFaixa = validarFaixas(tabelaDiametros);
       if (erroFaixa) {
         setFormError(erroFaixa);
@@ -498,10 +505,11 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     const navObj = usuarios.find(u => u.id === navegadorId || (navegadorId && u.nome.toLowerCase() === navegadorId.toLowerCase()));
     const opObj = usuarios.find(u => u.id === operadorId || (operadorId && u.nome.toLowerCase() === operadorId.toLowerCase()));
 
-    const navIdFinal = navObj?.id || navegadorId || undefined;
-    const navNomeFinal = navObj?.nome || (navegadorId && !navObj ? navegadorId : undefined);
-    const opIdFinal = opObj?.id || operadorId || undefined;
-    const opNomeFinal = opObj?.nome || (operadorId && !opObj ? operadorId : undefined);
+    // Vistoria é feita pelo gestor: não vincula navegador/operador
+    const navIdFinal = isVistoria ? undefined : (navObj?.id || navegadorId || undefined);
+    const navNomeFinal = isVistoria ? undefined : (navObj?.nome || (navegadorId && !navObj ? navegadorId : undefined));
+    const opIdFinal = isVistoria ? undefined : (opObj?.id || operadorId || undefined);
+    const opNomeFinal = isVistoria ? undefined : (opObj?.nome || (operadorId && !opObj ? operadorId : undefined));
 
     try {
       const finalUf = (uf || 'SP').trim().toUpperCase();
@@ -538,7 +546,31 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
             meta_metros: 0,
             custo_metro: 0
           }
-        : {};
+        : !verValores
+          ? (initialData
+              // Gestor Operação editando: não mexe em nenhum valor; metragem só se não vier da tabela
+              ? {
+                  cenario_financeiro: undefined,
+                  valor_metro: undefined,
+                  tabela_diametros: undefined,
+                  fator_financeiro: undefined,
+                  diametro_furo_mm: undefined,
+                  valor_total_fechado: undefined,
+                  custo_metro: undefined,
+                  metragem_prevista_total: metragemPelaTabela ? undefined : mTotal
+                }
+              // Gestor Operação criando obra: valores zerados para a gestão preencher depois
+              : {
+                  cenario_financeiro: 'VALOR_METRO',
+                  valor_metro: 0,
+                  tabela_diametros: [],
+                  fator_financeiro: 0,
+                  diametro_furo_mm: 0,
+                  valor_total_fechado: 0,
+                  metragem_prevista_total: mTotal,
+                  custo_metro: 0
+                })
+          : {};
 
       await onSave({
         categoria,
@@ -622,8 +654,8 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     return (margemEstimada() / ret) * 100;
   };
 
-  const navegadoresList = usuarios.filter(u => u.perfil === 'NAVEGADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR');
-  const operadoresList = usuarios.filter(u => u.perfil === 'OPERADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR');
+  const navegadoresList = usuarios.filter(u => u.perfil === 'NAVEGADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR' || u.perfil === 'GESTOR_OPERACAO');
+  const operadoresList = usuarios.filter(u => u.perfil === 'OPERADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR' || u.perfil === 'GESTOR_OPERACAO');
 
   return createPortal(
     <div 
@@ -1047,7 +1079,8 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                 </div>
               </div>
 
-              {/* SELEÇÃO DE EQUIPE (NAVEGADOR E OPERADOR) */}
+              {/* SELEÇÃO DE EQUIPE (NAVEGADOR E OPERADOR) — vistoria é feita pelo gestor, sem equipe */}
+              {!isVistoria && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '6px' }}>
@@ -1081,6 +1114,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                   </select>
                 </div>
               </div>
+              )}
 
               {/* UF e Cidade do IBGE */}
               <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '12px' }}>
@@ -1232,14 +1266,14 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                       value={metragemPrevista}
                       onChange={(e) => setMetragemPrevista(e.target.value)}
                       min="1"
-                      readOnly={cenario === 'VALOR_METRO'}
+                      readOnly={metragemPelaTabela}
                       required
                       style={{ fontSize: '18px', fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}
                     />
                     <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-muted)' }}>m</span>
                   </div>
                   <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                    {cenario === 'VALOR_METRO' ? '⚡ Soma automática da tabela de diâmetros' : 'Total planejado para a obra'}
+                    {metragemPelaTabela ? '⚡ Soma automática da tabela de diâmetros' : 'Total planejado para a obra'}
                   </span>
                 </div>
 
@@ -1266,6 +1300,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
 
               </div>
 
+              {verValores && (<>
               {/* Row 2: Seleção do Modelo de Retorno Financeiro */}
               <div>
                 <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', marginBottom: '8px' }}>
@@ -1840,7 +1875,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                   </div>
                 </div>
               </div>
-
+              </>)}
 
             </form>
           )}
