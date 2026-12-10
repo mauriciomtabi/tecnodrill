@@ -432,7 +432,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <HardHat size={11} style={{ color: 'var(--primary)' }} />
                     <span style={{ color: 'var(--text-muted)' }}>
-                      Gestor: <strong style={{ color: 'var(--text-main)' }}>Eduardo / Carlos</strong>
+                      Gestor: <strong style={{ color: 'var(--text-main)' }}>{servico.gestor_nome || 'Eduardo / Carlos'}</strong>
                     </span>
                   </div>
 
