@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -28,7 +29,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const { user } = useAuth();
 
   if (!user) return null;
-  const isGestor = user.perfil === 'GESTOR' || user.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(user.perfil);
 
   return (
     <nav
@@ -162,8 +163,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <Trophy size={24} />
       </button>
 
-      {/* 4. SE FOR GESTOR: TERCEIROS */}
-      {isGestor && (
+      {/* 4. SE FOR GESTOR: TERCEIROS (custos em R$: só quem vê valores) */}
+      {isGestor && podeVerValores(user.perfil) && (
         <button
           onClick={() => onNavigate('/app/terceiros')}
           title="Gestão de Terceiros"
