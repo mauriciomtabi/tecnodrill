@@ -10,6 +10,7 @@ import {
   Navigation
 } from 'lucide-react';
 import { Barra } from '../types';
+import { isRegistroVistoria } from '../utils/vistoria';
 
 interface MapViewProps {
   barras: Barra[];
@@ -173,7 +174,7 @@ export const MapView: React.FC<MapViewProps> = ({
           ` : ''}
 
           <div style="display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #64748B;">
-            ${isBox ? '' : `<div><strong>Metros:</strong> ${b.metros || 3}m (Acum: ${b.metros_acumulados}m)</div>`}
+            ${isBox ? '' : isRegistroVistoria(b) ? '<div><strong>Vistoria</strong></div>' : `<div><strong>Metros:</strong> ${b.metros || 3}m (Acum: ${b.metros_acumulados}m)</div>`}
             ${b.observacao ? `<div><strong>Obs:</strong> ${b.observacao}</div>` : ''}
             <div><strong>Data:</strong> ${b.horario_registro ? new Date(b.horario_registro).toLocaleString('pt-BR') : '-'}</div>
           </div>
