@@ -2,10 +2,13 @@ import { supabase } from './supabaseClient';
 import { withPrivatePhotos } from './privatePhotos';
 import { OfflineDatabase } from './offlineDatabase';
 import { encontrarItemTabela } from '../utils/diametroFaixas';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { Usuario, Servico, Furo, Barra, DashboardGestorMetrics, ResumoFinanceiroServico, PerfilUsuario, TipoServico, TipoRegistroBarra, TerceiroLancamento, TabelaDiametroItem } from '../types';
 
 export interface ServicoMetaTag {
   tipo_servico?: TipoServico;
+  /** OBRA (padrão) ou VISTORIA */
+  categoria?: 'OBRA' | 'VISTORIA';
   min_fotos_registro?: number;
   os_obrigatoria?: boolean;
   logo_cliente?: string;
@@ -576,7 +579,11 @@ export class ApiService {
     }
 
     const metrosPorFuro = new Map<string, number>();
+    const registrosPorFuro = new Map<string, number>();
     for (const b of allBarras) {
+      registrosPorFuro.set(b.furo_id, (registrosPorFuro.get(b.furo_id) || 0) + 1);
+      // Registros de vistoria não têm metragem
+      if (isRegistroVistoria(b)) continue;
       const isCaixa = b.tipo_registro === 'CAIXA' || b.tem_caixa;
       if (isCaixa) continue;
       const m = Number(b.metros) || 3;
@@ -622,8 +629,10 @@ export class ApiService {
       }
 
       let metrosExecutados = 0;
+      let totalRegistros = 0;
       for (const f of furos) {
         metrosExecutados += metrosPorFuro.get(f.id) || 0;
+        totalRegistros += registrosPorFuro.get(f.id) || 0;
       }
 
       const totalPrevisto = Number(s.metragem_prevista_total) || 1000;
@@ -639,6 +648,7 @@ export class ApiService {
           for (const f of furos) {
             const bList = allBarras.filter(b => b.furo_id === f.id);
             for (const b of bList) {
+              if (isRegistroVistoria(b)) continue;
               const isCaixa = b.tipo_registro === 'CAIXA' || b.tem_caixa;
               if (isCaixa) continue;
               const m = Number(b.metros) || 3;
@@ -660,6 +670,7 @@ export class ApiService {
         for (const f of furos) {
           const bList = allBarras.filter(b => b.furo_id === f.id);
           for (const b of bList) {
+            if (isRegistroVistoria(b)) continue;
             const isCaixa = b.tipo_registro === 'CAIXA' || b.tem_caixa;
             if (isCaixa) continue;
             const m = Number(b.metros) || 3;
@@ -684,6 +695,7 @@ export class ApiService {
         metragemPrevistaTotal: totalPrevisto,
         percentualConcluido: percentual,
         retornoFinanceiroCalculado: retornoCalculado,
+        totalRegistros,
         detalhesCalculo: {
           formula: s.cenario_financeiro,
           parametros: { valor_metro: s.valor_metro, fator: s.fator_financeiro, diametro: s.diametro_furo_mm }
@@ -731,6 +743,7 @@ export class ApiService {
         valor_total_fechado: Number(s.valor_total_fechado) || 0,
         metragem_prevista_total: totalPrevisto,
         tipo_servico: tipoServicoFinal,
+        categoria: meta.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
         min_fotos_registro: minFotosFinal,
         os_obrigatoria: meta.os_obrigatoria ?? false,
         custo_metro: Number(meta.custo_metro) || 0,
@@ -845,6 +858,7 @@ export class ApiService {
       valor_total_fechado: Number(s.valor_total_fechado) || 0,
       metragem_prevista_total: Number(s.metragem_prevista_total) || 1000,
       tipo_servico: tipoServicoFinal,
+      categoria: meta.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
       min_fotos_registro: minFotosFinal,
       os_obrigatoria: meta.os_obrigatoria ?? false,
       custo_metro: Number(meta.custo_metro) || 0,
@@ -884,6 +898,7 @@ export class ApiService {
     const { descricao: cleanDesc } = parseServicoDescricao(data.descricao || '');
     const encodedDesc = buildServicoDescricao(cleanDesc, {
       tipo_servico: data.tipo_servico || 'TELECOM',
+      ...(data.categoria === 'VISTORIA' ? { categoria: 'VISTORIA' as const } : {}),
       min_fotos_registro: Number(data.min_fotos_registro) || 2,
       os_obrigatoria: !!data.os_obrigatoria,
       logo_cliente: data.logo_cliente || undefined,
@@ -931,6 +946,7 @@ export class ApiService {
           ...created,
           descricao: cleanDesc,
           tipo_servico: data.tipo_servico || 'TELECOM',
+          categoria: data.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
           min_fotos_registro: Number(data.min_fotos_registro) || 2,
           os_obrigatoria: !!data.os_obrigatoria,
           logo_cliente: data.logo_cliente || undefined,
@@ -1005,8 +1021,10 @@ export class ApiService {
       } catch (_) {}
     }
 
+    const categoriaFinal = data.categoria !== undefined ? data.categoria : existingMeta.categoria;
     const metaToSave: ServicoMetaTag = {
       tipo_servico: data.tipo_servico || existingMeta.tipo_servico || 'TELECOM',
+      ...(categoriaFinal === 'VISTORIA' ? { categoria: 'VISTORIA' as const } : {}),
       min_fotos_registro: data.min_fotos_registro !== undefined ? Number(data.min_fotos_registro) : (existingMeta.min_fotos_registro || 2),
       os_obrigatoria: data.os_obrigatoria !== undefined ? !!data.os_obrigatoria : (existingMeta.os_obrigatoria ?? false),
       logo_cliente: data.logo_cliente !== undefined ? (data.logo_cliente || undefined) : existingMeta.logo_cliente,
@@ -1038,6 +1056,7 @@ export class ApiService {
           ...updated,
           descricao: cleanDesc,
           tipo_servico: metaToSave.tipo_servico,
+          categoria: metaToSave.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
           min_fotos_registro: metaToSave.min_fotos_registro,
           os_obrigatoria: metaToSave.os_obrigatoria,
           custo_metro: metaToSave.custo_metro,
@@ -1519,7 +1538,8 @@ export class ApiService {
     const currentBarras = existingList || [];
     const nextNum = currentBarras.length + 1;
 
-    const isCaixaRegistro = data.tipo_registro === 'CAIXA' || Boolean(data.tem_caixa && !data.diametro);
+    const isVistoriaRegistro = data.tipo_registro === 'VISTORIA';
+    const isCaixaRegistro = !isVistoriaRegistro && (data.tipo_registro === 'CAIXA' || Boolean(data.tem_caixa && !data.diametro));
 
     // Metros anteriores: desconsidera registros de caixa
     const metrosAnteriores = currentBarras.reduce((acc: number, b: any) => {
@@ -1529,7 +1549,7 @@ export class ApiService {
       return acc + (b.metros !== undefined && b.metros !== null ? Number(b.metros) : 3);
     }, 0);
 
-    const metrosDesteRegistro = isCaixaRegistro ? 0 : (data.metros !== undefined && data.metros !== null ? Number(data.metros) : 3);
+    const metrosDesteRegistro = (isCaixaRegistro || isVistoriaRegistro) ? 0 : (data.metros !== undefined && data.metros !== null ? Number(data.metros) : 3);
     const metrosAcumulados = metrosAnteriores + metrosDesteRegistro;
 
     // 1. Upload das fotos para o Supabase Storage (se vierem em Base64)
@@ -1613,7 +1633,9 @@ export class ApiService {
       fotos: uploadedFotos,
       latitude: data.latitude || null,
       longitude: data.longitude || null,
-      observacao: encodedObs
+      observacao: encodedObs,
+      // Vistoria: grava o tipo na coluna para nunca entrar em metragem/valores (demais registros seguem como antes)
+      ...(isVistoriaRegistro ? { tipo_registro: 'VISTORIA', diametro: null } : {})
     };
 
     const { data: { user: authenticatedCreator } } = await supabase.auth.getUser();
@@ -1650,7 +1672,7 @@ export class ApiService {
       const { data: furoData } = await supabase.from('tecnodrill_furos').select('servico_id').eq('id', furoId).single();
       if (furoData) {
         const { data: servicoData } = await supabase.from('tecnodrill_servicos').select('*').eq('id', furoData.servico_id).single();
-        if (servicoData && Number(servicoData.meta_metros) > 0 && !isCaixaRegistro) {
+        if (servicoData && Number(servicoData.meta_metros) > 0 && !isCaixaRegistro && !isVistoriaRegistro) {
           const metaValor = Number(servicoData.meta_metros);
           const tipoMeta = servicoData.tipo_meta || 'DIARIA';
           const hojeStr = new Date().toISOString().split('T')[0];
@@ -1664,6 +1686,7 @@ export class ApiService {
             const { data: todasBarras } = await supabase.from('tecnodrill_barras').select('id, metros, horario_registro, tem_caixa, observacao, tipo_registro, diametro').in('furo_id', fIds);
             for (const b of (todasBarras || [])) {
               if (b.id === created.id) continue;
+              if (isRegistroVistoria(b)) continue;
               const { meta } = parseBarraObservacao(b.observacao);
               const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro);
               if (isCaixa) continue;
@@ -1697,7 +1720,7 @@ export class ApiService {
       mes_referencia: defaultMesRef,
       data_referencia: defaultDataRef,
       tipo_registro: isCaixaRegistro ? 'CAIXA' : (data.tipo_registro || 'CANALIZACAO'),
-      metros: isCaixaRegistro ? 0 : (created.metros !== undefined && created.metros !== null ? Number(created.metros) : metrosDesteRegistro),
+      metros: (isCaixaRegistro || isVistoriaRegistro) ? 0 : (created.metros !== undefined && created.metros !== null ? Number(created.metros) : metrosDesteRegistro),
       metros_acumulados: Number(created.metros_acumulados) || metrosAcumulados,
       diametro: isCaixaRegistro ? '' : (data.diametro || ''),
       tipo_cabo: isCaixaRegistro ? '' : (data.tipo_cabo || ''),
@@ -1859,7 +1882,8 @@ export class ApiService {
   // DASHBOARD GESTOR
   // ============================================================================
   public static async getDashboard(): Promise<DashboardGestorMetrics> {
-    const servicos = await this.getServicos();
+    // Vistorias não entram nos indicadores de obras (sem metragem nem valores)
+    const servicos = (await this.getServicos()).filter(s => s.categoria !== 'VISTORIA');
     const servicosAtivos = servicos.filter(s => s.status === 'EM_ANDAMENTO').length;
     const servicosConcluidos = servicos.filter(s => s.status === 'CONCLUIDO').length;
 
