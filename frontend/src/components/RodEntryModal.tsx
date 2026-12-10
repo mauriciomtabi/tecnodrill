@@ -168,6 +168,14 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
 
   useModalBackButton(isOpen, handleModalCloseOrBack, 'rodEntry');
 
+  // Botão X: se o rascunho está vazio (sem fotos, OS ou observação), descarta para não reabrir sozinho
+  const handleFecharX = useCallback(() => {
+    if (fotosList.length === 0 && !numeroOs && !observacao) {
+      clearRodDraft();
+    }
+    onClose();
+  }, [fotosList.length, numeroOs, observacao, onClose]);
+
   const minFotos = servico?.min_fotos_registro ? Math.max(1, servico.min_fotos_registro) : 2;
   const isSaneamento = servico?.tipo_servico === 'SANEAMENTO';
   const isOsRequired = servico?.os_obrigatoria !== undefined ? servico.os_obrigatoria : isSaneamento;
@@ -1070,7 +1078,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 </h2>
               </div>
               <button
-                onClick={onClose}
+                onClick={handleFecharX}
                 style={{ color: 'var(--danger)', padding: '6px', background: 'none', border: 'none', cursor: 'pointer' }}
                 title="Fechar"
               >
@@ -1389,7 +1397,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
               </span>
 
               <button
-                onClick={onClose}
+                onClick={handleFecharX}
                 style={{ color: 'var(--danger)', padding: '4px', background: 'none', border: 'none', cursor: 'pointer' }}
               >
                 <X size={18} />
