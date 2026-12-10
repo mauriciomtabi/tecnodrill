@@ -2,6 +2,7 @@ import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { ApiService, parseBarraObservacao } from '../services/api';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { Servico, Furo, Barra } from '../types';
 import { 
   Trophy, 
@@ -38,7 +39,8 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
       setLoading(true);
       try {
         const servs = await ApiService.getServicos();
-        setServicos(servs);
+        // Vistorias não entram em performance (sem metragem)
+        setServicos(servs.filter(s => s.categoria !== 'VISTORIA'));
 
         // Carregar barras de todas as obras ativas
         const allBarras: Barra[] = [];
@@ -46,7 +48,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
           const furos = await ApiService.getFuros(s.id);
           for (const f of furos) {
             const b = await ApiService.getBarras(f.id);
-            allBarras.push(...b);
+            allBarras.push(...b.filter(x => !isRegistroVistoria(x)));
           }
         }
         setBarras(allBarras);
