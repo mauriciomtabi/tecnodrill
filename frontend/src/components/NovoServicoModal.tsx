@@ -4,7 +4,7 @@ import { Servico, CenarioFinanceiro, Usuario, TipoServico, TabelaDiametroItem } 
 import { ApiService, sanitizeLocalidade } from '../services/api';
 import { generateWatermarkPreview } from '../utils/watermark';
 import { isFaixa, labelFaixa, limitesFaixa, validarFaixas } from '../utils/diametroFaixas';
-import { podeVerValores } from '../utils/perfis';
+import { podeVerValores, isPerfilGestao } from '../utils/perfis';
 import { useModalBackButton } from '../hooks/useModalBackButton';
 import { X, Check, Search, ChevronDown, Calendar, TrendingUp, Clock, Edit, UserCheck, HardHat, Upload, Eye, Image as ImageIcon, Minus, Plus, Trash2 } from 'lucide-react';
 
@@ -71,6 +71,8 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [navegadorId, setNavegadorId] = useState<string>('');
   const [operadorId, setOperadorId] = useState<string>('');
+  // Vistoria: gestor responsável (fica na coluna gestor_id do serviço)
+  const [gestorId, setGestorId] = useState<string>('');
 
   // Step 1: Informações Gerais
   const [nome, setNome] = useState('');
@@ -143,6 +145,9 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
       ApiService.getUsuarios()
         .then(data => {
           setUsuarios(data);
+          // Gestor responsável (vistoria): o salvo na ficha ou, em nova, quem está cadastrando (se for gestor)
+          const atual = ApiService.getUsuarioAtual();
+          setGestorId(initialData?.gestor_id || (!initialData && atual && isPerfilGestao(atual.perfil) ? atual.id : ''));
           if (initialData) {
             const nav = data.find(u => u.id === initialData.navegador_id || (initialData.navegador_nome && u.nome.toLowerCase() === initialData.navegador_nome.toLowerCase()));
             if (nav) setNavegadorId(nav.id);
@@ -479,6 +484,10 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
       return;
     }
     setFormError(null);
+    if (isVistoria && !gestorId) {
+      setFormError('Selecione o Gestor Responsável pela vistoria.');
+      return;
+    }
     if (isVistoria) {
       // Vistoria não tem passo de metas/valores: salva direto
       handleFinalSubmit(e);
@@ -589,6 +598,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
         navegador_nome: navNomeFinal,
         operador_id: opIdFinal,
         operador_nome: opNomeFinal,
+        ...(isVistoria ? { gestor_id: gestorId || null, gestor_nome: usuarios.find(u => u.id === gestorId)?.nome || undefined } : {}),
         cenario_financeiro: cenario,
         valor_metro: cenario === 'VALOR_METRO' && tabelaDiametros.length > 0 ? (Number(tabelaDiametros[0].valor_metro) || 0) : (Number(valorMetro) || 0),
         tabela_diametros: cenario === 'VALOR_METRO' ? tabelaDiametros : undefined,
@@ -654,6 +664,7 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
     return (margemEstimada() / ret) * 100;
   };
 
+  const gestoresList = usuarios.filter(u => isPerfilGestao(u.perfil) && u.ativo !== false);
   const navegadoresList = usuarios.filter(u => u.perfil === 'NAVEGADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR' || u.perfil === 'GESTOR_OPERACAO');
   const operadoresList = usuarios.filter(u => u.perfil === 'OPERADOR' || u.perfil === 'ADMIN' || u.perfil === 'GESTOR' || u.perfil === 'GESTOR_OPERACAO');
 
@@ -1078,6 +1089,25 @@ export const NovoServicoModal: React.FC<NovoServicoModalProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* VISTORIA: gestor responsável */}
+              {isVistoria && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                    Gestor Responsável *
+                  </label>
+                  <select
+                    value={gestorId}
+                    onChange={(e) => setGestorId(e.target.value)}
+                    style={{ fontSize: '13px', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '10px', width: '100%' }}
+                  >
+                    <option value="">Selecione o Gestor</option>
+                    {gestoresList.map(u => (
+                      <option key={u.id} value={u.id}>{u.nome}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* SELEÇÃO DE EQUIPE (NAVEGADOR E OPERADOR) — vistoria é feita pelo gestor, sem equipe */}
               {!isVistoria && (
