@@ -14,7 +14,9 @@ export type CenarioFinanceiro = 'VALOR_METRO' | 'FATOR_DIAMETRO_METRO' | 'VALOR_
 export type TipoMeta = 'DIARIA' | 'SEMANAL';
 export type StatusServico = 'EM_ANDAMENTO' | 'CONCLUIDO' | 'PAUSADO';
 export type TipoServico = 'SANEAMENTO' | 'RODOVIA' | 'TELECOM';
-export type TipoRegistroBarra = 'CANALIZACAO' | 'CAIXA' | 'LANCAMENTO_CABO' | 'VALA_ABERTA';
+export type TipoRegistroBarra = 'CANALIZACAO' | 'CAIXA' | 'LANCAMENTO_CABO' | 'VALA_ABERTA' | 'VISTORIA';
+/** OBRA (padrão) ou VISTORIA (só registros fotográficos, sem valores; pode virar obra depois) */
+export type CategoriaServico = 'OBRA' | 'VISTORIA';
 
 export interface TabelaDiametroItem {
   id?: string;
@@ -48,6 +50,8 @@ export interface Servico {
   operadores?: Array<{ id: string; nome: string }>;
   status: StatusServico;
   tipo_servico?: TipoServico;
+  /** OBRA (padrão, quando ausente) ou VISTORIA */
+  categoria?: CategoriaServico;
   min_fotos_registro?: number;
   os_obrigatoria?: boolean;
   cenario_financeiro: CenarioFinanceiro;
@@ -142,6 +146,8 @@ export interface ResumoFinanceiroServico {
   metragemPrevistaTotal: number;
   percentualConcluido: number;
   retornoFinanceiroCalculado: number;
+  /** Quantidade de registros fotográficos do serviço (usado na vistoria) */
+  totalRegistros?: number;
   detalhesCalculo: {
     formula: string;
     parametros: Record<string, any>;
