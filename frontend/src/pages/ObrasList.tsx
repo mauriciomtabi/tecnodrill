@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores } from '../utils/perfis';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { Servico, Furo, Barra } from '../types';
@@ -41,7 +42,8 @@ export const ObrasList: React.FC<ObrasListProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('TODAS');
   const [activeTab, setActiveTab] = useState<'ATIVAS' | 'CONCLUIDAS'>('ATIVAS');
 
-  const isGestor = user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(user?.perfil);
+  const verValores = podeVerValores(user?.perfil);
 
   const fetchServicos = async () => {
     setLoading(true);
@@ -434,7 +436,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
                     </span>
                   </div>
 
-                  {(servico.navegador_nome || furoPrincipal?.navegador_nome) && (
+                  {servico.categoria !== 'VISTORIA' && (servico.navegador_nome || furoPrincipal?.navegador_nome) && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Radio size={11} style={{ color: 'var(--primary-light)', flexShrink: 0 }} />
                       <span style={{ color: 'var(--text-muted)' }}>
@@ -443,7 +445,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
                     </div>
                   )}
 
-                  {(servico.operador_nome || furoPrincipal?.operador_nome) && (
+                  {servico.categoria !== 'VISTORIA' && (servico.operador_nome || furoPrincipal?.operador_nome) && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <User size={11} style={{ color: '#5DADE2', flexShrink: 0 }} />
                       <span style={{ color: 'var(--text-muted)' }}>
@@ -481,8 +483,8 @@ export const ObrasList: React.FC<ObrasListProps> = ({
                   </span>
                 </div>
 
-                {/* Valor / Retorno Financeiro na cara do serviço (EXCLUSIVO PARA GESTORES) */}
-                {isGestor && (
+                {/* Valor / Retorno Financeiro na cara do serviço (EXCLUSIVO PARA QUEM VÊ VALORES) */}
+                {isGestor && verValores && (
                   <div 
                     style={{ 
                       display: 'flex', 
