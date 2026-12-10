@@ -1,3 +1,4 @@
+import { labelPerfil, isPerfilGestao, podeVerValores } from '../utils/perfis';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Usuario, PerfilUsuario } from '../types';
@@ -199,7 +200,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
 
   const getShareText = (creds: { nome: string; perfil: PerfilUsuario; username: string; senha: string }) => {
     const appUrl = getAppUrl();
-    return `🚨 *ACESSO TECNODRILL INFRA* 🚨\n\nOlá, *${creds.nome}*! Seu acesso ao sistema TecnoDrill foi configurado.\n\n🌐 *Link do App:* ${appUrl}\n👤 *Usuário:* ${creds.username}\n🔑 *Senha Inicial:* ${creds.senha}\n💼 *Perfil:* ${creds.perfil}\n\n⚠️ *Importante:* No primeiro acesso, você deverá cadastrar uma nova senha pessoal.\n\n💡 *Dica:* Abra o link pelo navegador do celular e clique em "Instalar App" para ter o aplicativo direto na tela inicial!`;
+    return `🚨 *ACESSO TECNODRILL INFRA* 🚨\n\nOlá, *${creds.nome}*! Seu acesso ao sistema TecnoDrill foi configurado.\n\n🌐 *Link do App:* ${appUrl}\n👤 *Usuário:* ${creds.username}\n🔑 *Senha Inicial:* ${creds.senha}\n💼 *Perfil:* ${labelPerfil(creds.perfil)}\n\n⚠️ *Importante:* No primeiro acesso, você deverá cadastrar uma nova senha pessoal.\n\n💡 *Dica:* Abra o link pelo navegador do celular e clique em "Instalar App" para ter o aplicativo direto na tela inicial!`;
   };
 
   const handleCopyCredentials = () => {
@@ -297,6 +298,14 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   });
 
   const getPerfilBadge = (perfil: PerfilUsuario) => {
+    if (perfil === 'GESTOR_OPERACAO') {
+      return (
+        <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(243, 156, 18, 0.15)', color: '#F39C12', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+          <HardHat size={12} />
+          GESTOR OPERAÇÃO
+        </span>
+      );
+    }
     if (perfil === 'GESTOR' || perfil === 'ADMIN') {
       return (
         <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(240, 90, 34, 0.15)', color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -322,6 +331,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   };
 
   const countGestores = usuarios.filter(u => u.perfil === 'GESTOR' || u.perfil === 'ADMIN').length;
+  const countGestoresOperacao = usuarios.filter(u => u.perfil === 'GESTOR_OPERACAO').length;
   const countNavegadores = usuarios.filter(u => u.perfil === 'NAVEGADOR').length;
   const countOperadores = usuarios.filter(u => u.perfil === 'OPERADOR').length;
 
@@ -371,6 +381,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
           {[
             { id: 'TODOS', label: `Todos (${usuarios.length})` },
             { id: 'GESTOR', label: `Gestores (${countGestores})` },
+            { id: 'GESTOR_OPERACAO', label: `Gestores Operação (${countGestoresOperacao})` },
             { id: 'NAVEGADOR', label: `Navegadores (${countNavegadores})` },
             { id: 'OPERADOR', label: `Operadores (${countOperadores})` }
           ].map((p) => (
@@ -445,12 +456,12 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                             width: '34px',
                             height: '34px',
                             borderRadius: '8px',
-                            backgroundColor: u.perfil === 'GESTOR' || u.perfil === 'ADMIN' 
+                            backgroundColor: isPerfilGestao(u.perfil) 
                               ? 'rgba(240, 90, 34, 0.15)' 
                               : u.perfil === 'NAVEGADOR' 
                               ? 'rgba(41, 128, 168, 0.15)' 
                               : 'rgba(39, 174, 96, 0.15)',
-                            color: u.perfil === 'GESTOR' || u.perfil === 'ADMIN' 
+                            color: isPerfilGestao(u.perfil) 
                               ? 'var(--primary)' 
                               : u.perfil === 'NAVEGADOR' 
                               ? 'var(--primary-light)' 
@@ -687,7 +698,8 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     onChange={e => setFormPerfil(e.target.value as PerfilUsuario)}
                     required
                   >
-                    <option value="GESTOR">Gestor</option>
+                    {podeVerValores(user?.perfil) && <option value="GESTOR">Gestor</option>}
+                    <option value="GESTOR_OPERACAO">Gestor Operação (sem valores)</option>
                     <option value="NAVEGADOR">Navegador</option>
                     <option value="OPERADOR">Operador</option>
                   </select>
