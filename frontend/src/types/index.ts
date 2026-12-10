@@ -1,4 +1,4 @@
-export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'NAVEGADOR' | 'OPERADOR';
+export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'GESTOR_OPERACAO' | 'NAVEGADOR' | 'OPERADOR';
 
 export interface Usuario {
   id: string;
