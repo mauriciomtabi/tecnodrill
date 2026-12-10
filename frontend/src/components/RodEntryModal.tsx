@@ -35,6 +35,7 @@ import {
   Zap
 } from 'lucide-react';
 import { diametrosParaTecnico, encontrarItemTabela } from '../utils/diametroFaixas';
+import { isServicoVistoria } from '../utils/vistoria';
 
 interface RodEntryModalProps {
   isOpen: boolean;
@@ -150,19 +151,33 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
 
   // Trata botão nativo de voltar do celular de forma hierárquica e unificada
   const handleModalCloseOrBack = useCallback(() => {
+    // Vistoria começa direto nas fotos (passo 1): voltar dali fecha o registro
+    if (isServicoVistoria(servico) && step <= 1) {
+      clearRodDraft();
+      onClose();
+      return;
+    }
     if (step > 0 && step < 4) {
       setStep((prev) => (prev - 1) as any);
       return;
     }
     clearRodDraft();
     onClose();
-  }, [step, onClose]);
+  }, [step, onClose, servico]);
 
   useModalBackButton(isOpen, handleModalCloseOrBack, 'rodEntry');
 
   const minFotos = servico?.min_fotos_registro ? Math.max(1, servico.min_fotos_registro) : 2;
   const isSaneamento = servico?.tipo_servico === 'SANEAMENTO';
   const isOsRequired = servico?.os_obrigatoria !== undefined ? servico.os_obrigatoria : isSaneamento;
+  const isVistoria = isServicoVistoria(servico);
+
+  // VISTORIA: sem escolha de tipo, sem metros/diâmetro. Vai direto para as fotos + observação.
+  useEffect(() => {
+    if (!isOpen || !isVistoria) return;
+    if (tipoRegistro !== 'VISTORIA') setTipoRegistro('VISTORIA');
+    if (step === 0 || step === 2 || step === 3) setStep(1);
+  }, [isOpen, isVistoria, tipoRegistro, step]);
 
   const captureLocation = useCallback((): Promise<{ lat: number | null; lon: number | null; addr: AddressDetails | null }> => {
     if (!('geolocation' in navigator)) {
@@ -747,6 +762,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
       case 'CAIXA': return 'Instalação de Caixa';
       case 'LANCAMENTO_CABO': return 'Lançamento de Cabo';
       case 'VALA_ABERTA': return 'Vala Aberta';
+      case 'VISTORIA': return 'Registro de Vistoria';
       default: return 'Canalização';
     }
   };
@@ -804,6 +820,58 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
       setStep(4);
     } catch (err: any) {
       console.error('Erro ao enviar instalação de caixa:', err);
+      setSubmitError(err?.message || 'Erro ao transmitir registro para o servidor. Tente novamente.');
+    } finally {
+      setSubmitting(false);
+      isSubmittingRef.current = false;
+    }
+  };
+
+  const handleSaveVistoria = async () => {
+    if (submitting || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    if (fotosList.length < minFotos) {
+      setSubmitError(`São necessárias no mínimo ${minFotos} foto(s) para salvar o registro. Faltam ${minFotos - fotosList.length} foto(s).`);
+      isSubmittingRef.current = false;
+      return;
+    }
+
+    const formattedAddress = addressDetails ? formatFullAddress(addressDetails) : undefined;
+    setSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const payload: Partial<Barra> = {
+        numero_barra: currentBarraNumber,
+        tipo_registro: 'VISTORIA',
+        metros: 0,
+        tem_caixa: false,
+        observacao: observacao.trim() || undefined,
+        foto_url: fotosList[0] || undefined,
+        fotos: fotosList,
+        latitude: latitude || undefined,
+        longitude: longitude || undefined,
+        endereco: formattedAddress,
+        mes_referencia: mesReferencia
+      };
+
+      await onSubmit(payload);
+
+      await clearRodDraft();
+      setDraftRecovered(false);
+
+      setSavedSuccessData({
+        numero_barra: currentBarraNumber,
+        tipo_registro: 'VISTORIA',
+        metros: 0,
+        tem_caixa: false,
+        endereco: formattedAddress,
+        fotos: fotosList
+      });
+
+      setStep(4);
+    } catch (err: any) {
+      console.error('Erro ao enviar registro de vistoria:', err);
       setSubmitError(err?.message || 'Erro ao transmitir registro para o servidor. Tente novamente.');
     } finally {
       setSubmitting(false);
@@ -1271,6 +1339,11 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
           <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
             {/* Top Navigation */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              {isVistoria ? (
+                <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase' }}>
+                  Registro #{currentBarraNumber}
+                </span>
+              ) : (
               <button
                 type="button"
                 onClick={() => setStep(0)}
@@ -1279,6 +1352,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 <ArrowLeft size={16} />
                 <span>Alterar Tipo</span>
               </button>
+              )}
 
               <span style={{ 
                 fontSize: '11px', 
@@ -1300,7 +1374,9 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                       ? '#F39C12'
                       : 'var(--primary)'
               }}>
-                {tipoRegistro === 'CAIXA'
+                {tipoRegistro === 'VISTORIA'
+                  ? '📋 VISTORIA'
+                  : tipoRegistro === 'CAIXA'
                   ? '📦 INSTALAÇÃO DE CAIXA'
                   : tipoRegistro === 'LANCAMENTO_CABO'
                     ? `🔌 LANÇAMENTO DE CABO${getEffectiveTipoCabo() ? ` (${getEffectiveTipoCabo()})` : ''}`
@@ -1621,6 +1697,59 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
               </div>
             </div>
 
+            {/* Fluxo de VISTORIA: só fotos + observação, sem metros nem valores */}
+            {tipoRegistro === 'VISTORIA' && (
+              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    OBSERVAÇÃO DA VISTORIA (OPCIONAL)
+                  </label>
+                  <textarea
+                    value={observacao}
+                    onChange={(e) => setObservacao(e.target.value)}
+                    placeholder="ex: Travessia sob a rodovia, solo argiloso, interferência de rede elétrica"
+                    rows={3}
+                    style={{ fontSize: '12.5px', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '8px', width: '100%', boxSizing: 'border-box', color: '#FFFFFF', resize: 'vertical', fontFamily: 'inherit' }}
+                  />
+                </div>
+
+                {submitError && (
+                  <div style={{ backgroundColor: 'rgba(231, 76, 60, 0.15)', border: '1px solid var(--danger)', borderRadius: '8px', padding: '10px 14px', color: '#FF7675', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={fotosList.length < minFotos || submitting || processingWatermark}
+                  onClick={handleSaveVistoria}
+                  style={{
+                    backgroundColor: (fotosList.length >= minFotos && !processingWatermark) ? 'var(--primary)' : 'rgba(255, 255, 255, 0.1)',
+                    color: '#FFFFFF',
+                    fontWeight: 800,
+                    fontSize: '13.5px',
+                    padding: '13px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    cursor: fotosList.length >= minFotos ? 'pointer' : 'not-allowed',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    boxShadow: fotosList.length >= minFotos ? '0 4px 14px rgba(240, 90, 34, 0.4)' : 'none'
+                  }}
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                  <span>
+                    {fotosList.length < minFotos
+                      ? `Faltam ${minFotos - fotosList.length} foto(s) para salvar`
+                      : 'Salvar Registro de Vistoria'}
+                  </span>
+                </button>
+              </div>
+            )}
+
             {/* Fluxo Especial para INSTALAÇÃO DE CAIXA: só tira fotos e salva */}
             {tipoRegistro === 'CAIXA' && (
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1708,7 +1837,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
             )}
 
             {/* Fluxo Normal para CANALIZAÇÃO / LANÇAMENTO DE CABO / VALA ABERTA: avança para dados técnicos */}
-            {tipoRegistro !== 'CAIXA' && (
+            {tipoRegistro !== 'CAIXA' && tipoRegistro !== 'VISTORIA' && (
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '14px' }}>
                 <button
                   type="button"
@@ -2287,7 +2416,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                 </div>
               )}
 
-              {savedSuccessData.tipo_registro !== 'CAIXA' && (
+              {savedSuccessData.tipo_registro !== 'CAIXA' && savedSuccessData.tipo_registro !== 'VISTORIA' && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Metros:</span>
                   <strong style={{ color: '#FFFFFF' }}>+{savedSuccessData.metros}m</strong>
