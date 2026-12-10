@@ -1,3 +1,4 @@
+import { ApiService } from '../services/api';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Barra, Servico, TipoRegistroBarra } from '../types';
@@ -171,6 +172,8 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
   const isSaneamento = servico?.tipo_servico === 'SANEAMENTO';
   const isOsRequired = servico?.os_obrigatoria !== undefined ? servico.os_obrigatoria : isSaneamento;
   const isVistoria = isServicoVistoria(servico);
+  // Gestor Operação não vê valores (R$/m nos botões de diâmetro); demais perfis seguem como antes
+  const ocultarValores = (ApiService.getUsuarioAtual()?.perfil as string) === 'GESTOR_OPERACAO';
 
   // VISTORIA: sem escolha de tipo, sem metros/diâmetro. Vai direto para as fotos + observação.
   useEffect(() => {
@@ -1999,7 +2002,7 @@ export const RodEntryModal: React.FC<RodEntryModalProps> = ({
                           }}
                         >
                           {d}
-                          {itemTab?.valor_metro ? (
+                          {itemTab?.valor_metro && !ocultarValores ? (
                             <span style={{ fontSize: '10.5px', opacity: isSelected ? 0.9 : 0.7, fontWeight: 600 }}>
                               (R$ {itemTab.valor_metro}/m)
                             </span>
