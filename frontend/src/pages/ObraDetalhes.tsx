@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Servico, Furo, Barra, Veiculo } from '../types';
 import { ApiService, sanitizeLocalidade, parseBarraObservacao, calcularValorMetroBarra } from '../services/api';
 import { encontrarItemTabela, chaveItemTabela, isFaixa, labelFaixa } from '../utils/diametroFaixas';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { ManutencaoService, AlertaVeiculo } from '../services/manutencaoService';
 import { useAuth } from '../context/AuthContext';
 import { RodEntryModal } from '../components/RodEntryModal';
@@ -31,7 +32,8 @@ import {
   X,
   FileSpreadsheet,
   Loader2,
-  Calendar
+  Calendar,
+  ArrowRightCircle
 } from 'lucide-react';
 import { exportarRelatorioFotograficoExcel } from '../utils/relatorioFotograficoExcel';
 
@@ -208,6 +210,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   }>({ metaMetros: 54, metrosAtingidos: 54, tipoMeta: 'DIARIA' });
 
   const isGestor = user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  const [showConverterModal, setShowConverterModal] = useState(false);
 
   const currentNavegadores = getEquipeList(servico?.navegadores, servico?.navegador_nome || furo?.navegador_nome, furo?.navegador_id);
   const currentOperadores = getEquipeList(servico?.operadores, servico?.operador_nome || furo?.operador_nome, furo?.operador_id);
@@ -419,8 +422,14 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
     try {
       const res = await ApiService.updateServico(servico.id, dadosAtualizados);
       setServico(res);
-      showToast('Serviço atualizado com sucesso!', 'success');
+      showToast(
+        servico.categoria === 'VISTORIA' && dadosAtualizados.categoria === 'OBRA'
+          ? 'Vistoria convertida em obra!'
+          : 'Serviço atualizado com sucesso!',
+        'success'
+      );
       setShowEditModal(false);
+      setShowConverterModal(false);
       await fetchDados();
     } catch (err: any) {
       showToast(err.message || 'Erro ao atualizar serviço.', 'error');
@@ -798,6 +807,25 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {isGestor && (
             <>
+              {/* Vistoria: converter em obra (preenche metas e valores) */}
+              {servico.categoria === 'VISTORIA' && (
+                <button
+                  onClick={() => setShowConverterModal(true)}
+                  className="header-action-btn"
+                  style={{
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <ArrowRightCircle size={14} />
+                  <span>Converter em Obra</span>
+                </button>
+              )}
+
               {/* Botão Editar Serviço */}
               <button
                 onClick={() => setShowEditModal(true)}
@@ -1077,6 +1105,36 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         </div>
       </div>
 
+      {servico.categoria === 'VISTORIA' ? (
+        <div
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderLeft: '4px solid var(--primary)',
+            borderRadius: 'var(--radius-md)',
+            padding: '16px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap'
+          }}
+        >
+          <div>
+            <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Vistoria
+            </span>
+            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-main)' }}>
+              Somente registros fotográficos, sem metragem nem valores.
+              {isGestor && ' Quando aprovar, use "Converter em Obra" para definir metas e valores.'}
+            </p>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <strong style={{ fontSize: '26px', fontWeight: 800, color: 'var(--text-main)' }}>{barras.length}</strong>
+            <span style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)' }}>registros fotográficos</span>
+          </div>
+        </div>
+      ) : (
       <div 
         style={{
           display: 'grid',
@@ -1266,6 +1324,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Quadro: Progresso por Diâmetro Contratado (Apenas Gestores/Admin) */}
       {isGestor && progressoDiametros.length > 0 && (
@@ -1705,7 +1764,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                         >
                           <Camera size={10} />
                           <span>
-                            {(b.tem_caixa || b.tipo_registro === 'CAIXA')
+                            {isRegistroVistoria(b)
+                              ? 'VISTORIA'
+                              : (b.tem_caixa || b.tipo_registro === 'CAIXA')
                               ? 'CAIXA'
                               : b.tipo_registro === 'LANCAMENTO_CABO'
                                 ? `CABO${b.tipo_cabo ? ` (${b.tipo_cabo})` : ''}`
@@ -1724,7 +1785,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
 
                         {/* Badges Row */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '2px', flexWrap: 'wrap' }}>
-                          {(!b.tem_caixa && b.tipo_registro !== 'CAIXA') && (
+                          {(!b.tem_caixa && b.tipo_registro !== 'CAIXA' && !isRegistroVistoria(b)) && (
                             <span 
                               style={{
                                 fontSize: '9px',
@@ -1755,6 +1816,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                             </span>
                           )}
 
+                          {!isRegistroVistoria(b) && (
                           <span 
                             style={{
                               fontSize: '9px',
@@ -1768,6 +1830,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                           >
                             {(b.tem_caixa || b.tipo_registro === 'CAIXA') ? '📦 CAIXA' : 'SEM CAIXA'}
                           </span>
+                          )}
                         </div>
 
                         {/* Registrado por e Mês de Referência */}
@@ -2162,6 +2225,16 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         isOpen={showEditModal}
         initialData={servico}
         onClose={() => setShowEditModal(false)}
+        onSave={handleUpdateServico}
+        loading={savingEditServico}
+      />
+
+      {/* Converter VISTORIA em OBRA: mesmo cadastro, agora com metas e valores */}
+      <NovoServicoModal
+        isOpen={showConverterModal}
+        initialData={servico}
+        converterEmObra
+        onClose={() => setShowConverterModal(false)}
         onSave={handleUpdateServico}
         loading={savingEditServico}
       />
