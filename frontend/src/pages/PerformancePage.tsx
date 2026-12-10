@@ -1,3 +1,4 @@
+import { isPerfilGestao } from '../utils/perfis';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -74,7 +75,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
     );
   }
 
-  const isGestor = user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(user?.perfil);
 
   // Isolamento estrito de dados para Técnicos:
   // - Apenas o que registrou no seu nome
