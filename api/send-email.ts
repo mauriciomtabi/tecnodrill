@@ -195,7 +195,8 @@ export async function getDadosCompletosSupabase(dataRef?: string) {
       })
   ]);
 
-  const sList: any[] = Array.isArray(servicos) ? servicos : [];
+  // Vistorias (sem metragem nem valores) ficam fora do relatório de produção
+  const sList: any[] = (Array.isArray(servicos) ? servicos : []).filter((s: any) => !String(s?.descricao || '').includes('"categoria":"VISTORIA"'));
   const fList: any[] = Array.isArray(furos) ? furos : [];
   const bList: any[] = Array.isArray(barras) ? barras : [];
 
@@ -257,6 +258,9 @@ export async function getDadosCompletosSupabase(dataRef?: string) {
         try { meta = JSON.parse(match[1]); } catch (_) { }
       }
     }
+
+    // Registros de vistoria não entram no relatório de produção
+    if (b.tipo_registro === 'VISTORIA' || meta?.tipo_registro === 'VISTORIA') continue;
 
     const dtInfo = extrairDataBarra(b, meta);
     if (!dtInfo) continue;
