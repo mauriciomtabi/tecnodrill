@@ -42,6 +42,8 @@ export interface Servico {
   cidade?: string;
   uf?: string;
   gestor_id?: string | null;
+  /** Gestor responsável (vistoria) */
+  gestor_nome?: string;
   navegador_id?: string | null;
   navegador_nome?: string | null;
   navegadores?: Array<{ id: string; nome: string }>;
