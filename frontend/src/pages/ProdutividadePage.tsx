@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores } from '../utils/perfis';
 import { summarizeDiameterRevenue } from './produtividadeDiameters';
 import { summarizeAuthorRevenue } from './produtividadeAuthors';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -84,7 +85,10 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
   const [showEmailModal, setShowEmailModal] = useState<boolean>(false);
 
   // Controles de Gráficos e Perfil de Acesso
-  const isGestor = user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  // isGestor = gestão COM valores (Admin/Gestor). escopoTotal = vê todas as obras (inclui Gestor Operação, sem valores)
+  const isGestor = podeVerValores(user?.perfil);
+  const escopoTotal = isPerfilGestao(user?.perfil);
+  const semValores = escopoTotal && !isGestor;
   const [metricaEvolucao, setMetricaEvolucao] = useState<MetricaEvolucao>(() => (user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN') ? 'FINANCEIRO' : 'METROS');
   const [granularidade, setGranularidade] = useState<GranularidadeEvolucao>('MENSAL');
   const evolutionPlotRef = useRef<HTMLDivElement>(null);
@@ -102,9 +106,9 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
     if (isGestor) {
       setHeaderInfo('Painel de Produtividade & Custos', 'Dashboard Analítico de Produção e Performance Financeira');
     } else {
-      setHeaderInfo('Minha Produção', 'Acompanhamento da sua produção por período e por obra');
+      setHeaderInfo(semValores ? 'Painel de Produtividade' : 'Minha Produção', semValores ? 'Produção por período e por obra' : 'Acompanhamento da sua produção por período e por obra');
     }
-  }, [setHeaderInfo, isGestor]);
+  }, [setHeaderInfo, isGestor, semValores]);
 
   // Carregar dados de forma rápida e paralelizada
   const loadData = async () => {
@@ -160,7 +164,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
   // Isolamento estrito de dados para Técnicos (canReadRegistro e data >= 2026-09)
   const barrasSelecionadas = useMemo(() => Object.fromEntries(Object.entries(barrasPorServico).map(([id, barras]) => [id,
     barras.filter(b => {
-      if (!isGestor) {
+      if (!escopoTotal) {
         const isMine = canReadRegistro(user, b);
         if (!isMine) return false;
         const { meta } = parseBarraObservacao(b.observacao);
@@ -170,7 +174,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
       }
       return filtroTerceiro === 'TODOS' || (b.registrado_por || 'SEM_AUTOR') === filtroTerceiro;
     })
-  ])), [barrasPorServico, filtroTerceiro, isGestor, user]);
+  ])), [barrasPorServico, filtroTerceiro, isGestor, escopoTotal, user]);
 
   // Anos disponíveis nos dados
   const anosDisponiveis = useMemo(() => {
@@ -267,14 +271,14 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
 
   // Obras visíveis: Gestor vê todas; Técnico vê apenas as obras com seus registros ou onde está na equipe
   const servicosVisiveis = useMemo(() => {
-    if (isGestor) return servicos;
+    if (escopoTotal) return servicos;
     return servicos.filter(s => {
       const allBarras = barrasSelecionadas[s.id] || [];
       if (allBarras.length > 0) return true;
       if (s.tecnicos && user?.id && s.tecnicos.includes(user.id)) return true;
       return false;
     });
-  }, [servicos, isGestor, barrasSelecionadas, user]);
+  }, [servicos, isGestor, escopoTotal, barrasSelecionadas, user]);
 
   // Cálculos consolidados por serviço
   const servicosCalculados = useMemo(() => {
@@ -654,8 +658,8 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
         'UF': s.uf || 'SP',
         'Cidade': s.cidade || '',
         'Status': s.status,
-        'Meus Metros no Período (m)': Number(s.metrosPeriodo.toFixed(1)),
-        'Meus Metros Totais na Obra (m)': Number(s.metrosTotais.toFixed(1)),
+        [semValores ? 'Metros no Período (m)' : 'Meus Metros no Período (m)']: Number(s.metrosPeriodo.toFixed(1)),
+        [semValores ? 'Metros Totais na Obra (m)' : 'Meus Metros Totais na Obra (m)']: Number(s.metrosTotais.toFixed(1)),
         'Apontamentos / Lances': s.qtdRegistrosPeriodo,
         'Caixas Instaladas': s.qtdCaixasPeriodo
       }));
@@ -668,9 +672,9 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
       ];
 
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Minha Produção');
+      XLSX.utils.book_append_sheet(workbook, worksheet, semValores ? 'Produção' : 'Minha Produção');
       const nomeTecnico = (user?.nome || 'Tecnico').replace(/\s+/g, '_');
-      const fileName = `Minha_Producao_${nomeTecnico}_${periodoLabel}_${dataHojeFormatada}.xlsx`;
+      const fileName = semValores ? `Producao_${periodoLabel}_${dataHojeFormatada}.xlsx` : `Minha_Producao_${nomeTecnico}_${periodoLabel}_${dataHojeFormatada}.xlsx`;
       XLSX.writeFile(workbook, fileName);
       return;
     }
@@ -779,7 +783,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                 {isGestor ? 'Filtros Analíticos & Período' : 'Filtros de Produção & Período'}
               </h3>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                {isGestor ? 'Controle temporal consolidado para medição de produtividade e financeiro' : 'Filtre sua metragem por período e por obra'}
+                {isGestor ? 'Controle temporal consolidado para medição de produtividade e financeiro' : semValores ? 'Filtre a metragem por período e por obra' : 'Filtre sua metragem por período e por obra'}
               </span>
             </div>
           </div>
@@ -843,7 +847,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
               onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#1E7E34'}
             >
               <Download size={15} />
-              <span>{isGestor ? 'Exportar Relatório Excel (.xlsx)' : 'Exportar Minha Produção (.xlsx)'}</span>
+              <span>{isGestor ? 'Exportar Relatório Excel (.xlsx)' : semValores ? 'Exportar Produção (.xlsx)' : 'Exportar Minha Produção (.xlsx)'}</span>
             </button>
           </div>
         </div>
@@ -942,7 +946,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
           <div>
             <label htmlFor="produtividade-servico" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>Serviço / Obra</label>
             <select id="produtividade-servico" value={filtroServico} onChange={e => setFiltroServico(e.target.value)} style={{ width: '100%', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '9px 12px', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-              <option value="TODOS">{isGestor ? 'Todos os Serviços' : 'Todas as Minhas Obras'}</option>
+              <option value="TODOS">{escopoTotal ? 'Todos os Serviços' : 'Todas as Minhas Obras'}</option>
               {servicosVisiveis.map(s => <option key={s.id} value={s.id}>{s.id} — {s.nome}</option>)}
             </select>
           </div>
@@ -1182,7 +1186,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    Meus Metros no Período
+                    {semValores ? 'Metros no Período' : 'Meus Metros no Período'}
                   </span>
                   <h2 style={{ fontSize: '24px', fontWeight: 900, color: 'var(--primary)', margin: '8px 0 4px 0', fontFamily: 'var(--font-mono)' }}>
                     {totais.totalMetros.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m
@@ -1947,7 +1951,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
           <div>
             <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Layers size={18} color="var(--primary)" />
-              {isGestor ? 'Detalhamento Operacional & Financeiro por Serviço' : 'Minhas Obras & Metragens Realizadas'}
+              {isGestor ? 'Detalhamento Operacional & Financeiro por Serviço' : semValores ? 'Obras & Metragens Realizadas' : 'Minhas Obras & Metragens Realizadas'}
             </h3>
             <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
               {servicosFiltrados.length} {isGestor ? 'serviço(s)' : 'obra(s)'} exibida(s) no período
@@ -2026,7 +2030,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                 }}
               >
                 <FileSpreadsheet size={15} />
-                <span>Exportar Minha Produção (.xlsx)</span>
+                <span>{semValores ? 'Exportar Produção (.xlsx)' : 'Exportar Minha Produção (.xlsx)'}</span>
               </button>
             )}
 
@@ -2068,7 +2072,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                   </>
                 ) : (
                   <>
-                    <th style={{ padding: '12px' }}>Meus Metros (Período)</th>
+                    <th style={{ padding: '12px' }}>{semValores ? 'Metros (Período)' : 'Meus Metros (Período)'}</th>
                     <th style={{ padding: '12px' }}>Metros Totais na Obra</th>
                     <th style={{ padding: '12px' }}>Apontamentos</th>
                     <th style={{ padding: '12px' }}>Caixas</th>
@@ -2350,7 +2354,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                         <div>
                           <strong style={{ color: 'var(--text-main)' }}>Produção por diâmetro — {s.nome}</strong>
                           <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                            {isGestor ? 'Valores do período e autor selecionados. Receita estimada conforme as regras financeiras da obra.' : 'Detalhamento da sua metragem realizada no período por diâmetro.'}
+                            {isGestor ? 'Valores do período e autor selecionados. Receita estimada conforme as regras financeiras da obra.' : (semValores ? 'Detalhamento da metragem realizada no período por diâmetro.' : 'Detalhamento da sua metragem realizada no período por diâmetro.')}
                           </p>
                         </div>
                         {onSelectServico && <button type="button" className="btn btn-secondary" onClick={() => onSelectServico(s.id)}>Abrir obra <ChevronRight size={14} /></button>}
