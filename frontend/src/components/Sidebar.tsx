@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores, labelPerfil } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -29,13 +30,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, colla
   const { user, logout, theme, toggleTheme } = useAuth();
 
   if (!user) return null;
-  const isGestor = user.perfil === 'GESTOR' || user.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(user.perfil);
 
   const menuItems = isGestor
     ? [
         { path: '/app/obras', label: 'Serviços', icon: HardHat },
         { path: '/app/produtividade', label: 'Produtividade', icon: TrendingUp },
-        { path: '/app/terceiros', label: 'Terceiros', icon: Briefcase },
+        // Terceiros = custos (R$): fora do menu de quem não vê valores
+        ...(podeVerValores(user.perfil) ? [{ path: '/app/terceiros', label: 'Terceiros', icon: Briefcase }] : []),
         { path: '/app/performance', label: 'Performance', icon: Trophy },
         { path: '/app/manutencao', label: 'Manutenção', icon: Wrench },
         { path: '/app/usuarios', label: 'Usuários', icon: Users },
@@ -266,13 +268,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, colla
                 {toTitleCase(user.nome)}
               </span>
               <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>
-                {user.perfil}
+                {labelPerfil(user.perfil)}
               </span>
             </div>
           </div>
         ) : (
           <div 
-            title={`${toTitleCase(user.nome)} (${user.perfil})`}
+            title={`${toTitleCase(user.nome)} (${labelPerfil(user.perfil)})`}
             style={{
               width: '32px',
               height: '32px',
