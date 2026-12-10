@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Barra, Servico } from '../types';
 import { parseBarraObservacao, ApiService, calcularValorMetroBarra } from '../services/api';
+import { isRegistroVistoria } from '../utils/vistoria';
 import { useModalBackButton } from '../hooks/useModalBackButton';
 import { decToDMSForWatermark, reverseGeocode, formatFullAddress, AddressDetails } from '../utils/watermark';
 import { 
@@ -844,7 +845,7 @@ export const RegistroDetalhesModal: React.FC<RegistroDetalhesModalProps> = ({
                   REGISTRO {barra.numero_barra}
                 </h3>
                 <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
-                  {isBox ? 'Ponto de Caixa' : `+${barra.metros || 3}m (Acum: ${barra.metros_acumulados}m)`}
+                  {isRegistroVistoria(barra) ? 'Registro de Vistoria' : isBox ? 'Ponto de Caixa' : `+${barra.metros || 3}m (Acum: ${barra.metros_acumulados}m)`}
                 </span>
               </div>
 
