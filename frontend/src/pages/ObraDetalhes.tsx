@@ -1129,6 +1129,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             </span>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-main)' }}>
               Somente registros fotográficos, sem metragem nem valores.
+              {servico.gestor_nome && <> Gestor responsável: <strong>{servico.gestor_nome}</strong>.</>}
               {isGestor && verValores && ' Quando aprovar, use "Converter em Obra" para definir metas e valores.'}
             </p>
           </div>
