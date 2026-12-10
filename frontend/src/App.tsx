@@ -175,7 +175,9 @@ export const App: React.FC = () => {
       isMounted = false;
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [isLoading, user, selectedObraId]);
+    // Só ao abrir o app / logar e ao voltar para o app: trocar de tela não reabre o rascunho
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, user]);
 
   const handleNavigate = (path: string, pushHistory = true) => {
     let targetPath = path;
