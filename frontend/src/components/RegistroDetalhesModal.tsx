@@ -1,3 +1,4 @@
+import { isPerfilGestao, podeVerValores } from '../utils/perfis';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Barra, Servico } from '../types';
@@ -62,7 +63,7 @@ export const RegistroDetalhesModal: React.FC<RegistroDetalhesModalProps> = ({
   onBarraUpdated
 }) => {
   const { user, showToast } = useAuth();
-  const isEffectiveGestor = isGestor || user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN';
+  const isEffectiveGestor = isGestor || isPerfilGestao(user?.perfil);
 
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -1271,8 +1272,8 @@ export const RegistroDetalhesModal: React.FC<RegistroDetalhesModalProps> = ({
                 )}
               </div>
 
-              {/* Informações Financeiras (Apenas Gestores - Confidencial) */}
-              {isEffectiveGestor && valorBarra > 0 && (
+              {/* Informações Financeiras (Apenas quem vê valores - Confidencial) */}
+              {isEffectiveGestor && podeVerValores(user?.perfil) && valorBarra > 0 && (
                 <div style={{
                   backgroundColor: 'rgba(46, 204, 113, 0.08)',
                   border: '1px solid rgba(46, 204, 113, 0.25)',
