@@ -22,6 +22,8 @@ export interface ServicoMetaTag {
   navegadores?: Array<{ id: string; nome: string }>;
   operadores?: Array<{ id: string; nome: string }>;
   tabela_diametros?: TabelaDiametroItem[];
+  /** Nome do gestor responsável (vistoria) */
+  gestor_nome?: string;
 }
 
 /**
@@ -729,6 +731,7 @@ export class ApiService {
         cidade: s.cidade || undefined,
         uf: s.uf || undefined,
         gestor_id: s.gestor_id,
+        gestor_nome: meta.gestor_nome,
         navegador_id: navId || s.navegador_id,
         navegador_nome: navNome || s.navegador_nome,
         navegadores: navList.length > 0 ? navList : (navId && navNome ? [{ id: navId, nome: navNome }] : []),
@@ -844,6 +847,7 @@ export class ApiService {
       cidade: s.cidade || undefined,
       uf: s.uf || undefined,
       gestor_id: s.gestor_id,
+      gestor_nome: meta.gestor_nome,
       navegador_id: navId,
       navegador_nome: (meta.navegadores && meta.navegadores.length > 0) ? meta.navegadores.map(n => n.nome).join(' / ') : navNome,
       navegadores: meta.navegadores || (navId && navNome ? [{ id: navId, nome: navNome }] : []),
@@ -911,7 +915,8 @@ export class ApiService {
       custo_outros_diario: Number(data.custo_outros_diario) || 0,
       navegadores: data.navegadores,
       operadores: data.operadores,
-      tabela_diametros: data.tabela_diametros
+      tabela_diametros: data.tabela_diametros,
+      ...(data.gestor_nome ? { gestor_nome: data.gestor_nome } : {})
     });
 
     const supabasePayload: any = {
@@ -948,6 +953,7 @@ export class ApiService {
           descricao: cleanDesc,
           tipo_servico: data.tipo_servico || 'TELECOM',
           categoria: data.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
+          gestor_nome: data.gestor_nome || undefined,
           min_fotos_registro: Number(data.min_fotos_registro) || 2,
           os_obrigatoria: !!data.os_obrigatoria,
           logo_cliente: data.logo_cliente || undefined,
@@ -1037,7 +1043,8 @@ export class ApiService {
       custo_outros_diario: data.custo_outros_diario !== undefined ? Number(data.custo_outros_diario) : (existingMeta.custo_outros_diario || 0),
       navegadores: data.navegadores !== undefined ? data.navegadores : (existingMeta.navegadores || []),
       operadores: data.operadores !== undefined ? data.operadores : (existingMeta.operadores || []),
-      tabela_diametros: data.tabela_diametros !== undefined ? data.tabela_diametros : existingMeta.tabela_diametros
+      tabela_diametros: data.tabela_diametros !== undefined ? data.tabela_diametros : existingMeta.tabela_diametros,
+      gestor_nome: data.gestor_nome !== undefined ? (data.gestor_nome || undefined) : existingMeta.gestor_nome
     };
     supabasePayload.descricao = buildServicoDescricao(cleanDesc, metaToSave);
 
@@ -1058,6 +1065,7 @@ export class ApiService {
           descricao: cleanDesc,
           tipo_servico: metaToSave.tipo_servico,
           categoria: metaToSave.categoria === 'VISTORIA' ? 'VISTORIA' : 'OBRA',
+          gestor_nome: metaToSave.gestor_nome,
           min_fotos_registro: metaToSave.min_fotos_registro,
           os_obrigatoria: metaToSave.os_obrigatoria,
           custo_metro: metaToSave.custo_metro,
