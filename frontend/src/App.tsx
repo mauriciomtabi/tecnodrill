@@ -341,7 +341,7 @@ export const App: React.FC = () => {
     setCreatingServico(true);
     try {
       const novo = await ApiService.createServico(servicoData);
-      showToast(`Serviço ${novo.nome} criado com sucesso!`, 'success');
+      showToast(novo.categoria === 'VISTORIA' ? `Vistoria ${novo.nome} criada com sucesso!` : `Serviço ${novo.nome} criado com sucesso!`, 'success');
       setShowNovoServicoModal(false);
       handleNavigate(`/app/obras/${novo.id}`);
     } catch (err: any) {
