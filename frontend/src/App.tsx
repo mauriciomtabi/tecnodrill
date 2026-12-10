@@ -1,3 +1,4 @@
+import { isPerfilGestao } from './utils/perfis';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
@@ -453,7 +454,7 @@ export const App: React.FC = () => {
         <header className="mobile-top-header">
           <div 
             className="mobile-top-brand"
-            onClick={() => handleNavigate(user?.perfil === 'GESTOR' || user?.perfil === 'ADMIN' ? '/app/obras' : '/tecnico/obras')}
+            onClick={() => handleNavigate(isPerfilGestao(user?.perfil) ? '/app/obras' : '/tecnico/obras')}
           >
             <img src="/logo.png" alt="TecnoDrill" style={{ height: '26px', width: 'auto', objectFit: 'contain' }} />
             <div style={{ display: 'flex', flexDirection: 'column' }}>
