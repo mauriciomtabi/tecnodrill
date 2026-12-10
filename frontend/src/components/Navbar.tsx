@@ -1,3 +1,4 @@
+import { isPerfilGestao } from '../utils/perfis';
 import React from 'react';
 import { Usuario } from '../types';
 import { ApiService } from '../services/api';
@@ -30,7 +31,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   isOnline
 }) => {
-  const isGestor = usuario.perfil === 'GESTOR' || usuario.perfil === 'ADMIN';
+  const isGestor = isPerfilGestao(usuario.perfil);
 
   return (
     <header className="sticky top-0 z-40 bg-[#0F1215]/90 backdrop-blur-md border-b border-white/10 px-4 py-3 sm:px-6">
