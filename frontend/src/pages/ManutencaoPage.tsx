@@ -1,3 +1,4 @@
+import { isPerfilGestao } from '../utils/perfis';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -43,7 +44,7 @@ interface ManutencaoPageProps {
 
 export const ManutencaoPage: React.FC<ManutencaoPageProps> = ({ setHeaderInfo }) => {
   const { user, showToast } = useAuth();
-  const isGestor = user?.perfil === 'ADMIN' || user?.perfil === 'GESTOR';
+  const isGestor = isPerfilGestao(user?.perfil);
 
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
   const [servicos, setServicos] = useState<Servico[]>([]);
