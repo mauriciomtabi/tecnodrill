@@ -453,6 +453,26 @@ export const ObrasList: React.FC<ObrasListProps> = ({
                   )}
                 </div>
 
+                {servico.categoria === 'VISTORIA' ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontSize: '11px',
+                      padding: '6px 8px',
+                      backgroundColor: 'rgba(240, 90, 34, 0.08)',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(240, 90, 34, 0.25)'
+                    }}
+                  >
+                    <span style={{ color: 'var(--primary)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Vistoria</span>
+                    <span style={{ color: 'var(--text-main)', fontWeight: 700 }}>
+                      {servico.metricas?.totalRegistros || 0} registros fotográficos
+                    </span>
+                  </div>
+                ) : (
+                <>
                 {/* Diâmetro do Serviço */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10.5px', marginBottom: '4px', color: 'var(--text-muted)' }}>
                   <span>Diâmetro:</span>
@@ -485,6 +505,8 @@ export const ObrasList: React.FC<ObrasListProps> = ({
 
                 {/* Progress Bar (Para técnicos mostra apenas a metragem individual) */}
                 {renderProgressBar(metrosExec, metrosPrevistos, servico.id)}
+                </>
+                )}
 
                 {/* Footer */}
                 <div 
