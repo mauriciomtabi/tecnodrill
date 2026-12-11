@@ -234,6 +234,17 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
     }
   };
 
+  // Quando o reparo em segundo plano termina de enviar fotos pendentes, recarrega a lista sem piscar a tela
+  useEffect(() => {
+    const onFotosReparadas = (e: Event) => {
+      const furoId = (e as CustomEvent).detail?.furoId;
+      if (!furo || furoId !== furo.id) return;
+      ApiService.getBarras(furo.id).then(setBarras).catch(() => {});
+    };
+    window.addEventListener('tecnodrill:fotos-reparadas', onFotosReparadas);
+    return () => window.removeEventListener('tecnodrill:fotos-reparadas', onFotosReparadas);
+  }, [furo]);
+
   const fetchDados = async () => {
     setLoading(true);
     try {
