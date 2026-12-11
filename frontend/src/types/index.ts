@@ -137,6 +137,8 @@ export interface Barra {
   atualizado_em?: string;
   atualizado_por_nome?: string;
   atualizado_por_id?: string;
+  /** Foto ainda sendo enviada ao Storage em segundo plano (upload falhou no campo) */
+  foto_pendente?: boolean;
 }
 
 export interface ResumoFinanceiroServico {
