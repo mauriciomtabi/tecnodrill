@@ -246,22 +246,27 @@ export class ApiService {
 
       const fileName = `${this.getUsuarioAtual()?.id}/furo_${furoId}/${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.jpg`;
 
-      // Timeout de 7s para não travar caso a conexão 3G/4G no campo oscile
-      const uploadPromise = supabase.storage
-        .from('tecnodrill-fotos')
-        .upload(fileName, blob, {
-          contentType: blob.type || 'image/jpeg',
-          upsert: true
-        });
+      // Até 3 tentativas (15s, 30s, 45s) para a foto sempre ir para o Storage, mesmo com 3G/4G oscilando.
+      // Foto em Base64 dentro do banco deixa a obra inteira lenta para abrir.
+      let result: any = null;
+      for (let tentativa = 1; tentativa <= 3; tentativa++) {
+        const uploadPromise = supabase.storage
+          .from('tecnodrill-fotos')
+          .upload(fileName, blob, {
+            contentType: blob.type || 'image/jpeg',
+            upsert: true
+          });
 
-      const timeoutPromise = new Promise<{ error: Error }>((resolve) =>
-        setTimeout(() => resolve({ error: new Error('Upload timeout') }), 7000)
-      );
+        const timeoutPromise = new Promise<{ error: Error }>((resolve) =>
+          setTimeout(() => resolve({ error: new Error('Upload timeout') }), 15000 * tentativa)
+        );
 
-      const result: any = await Promise.race([uploadPromise, timeoutPromise]);
+        result = await Promise.race([uploadPromise, timeoutPromise]);
+        if (!result?.error) break;
+        console.warn(`[UploadFoto Storage Error] tentativa ${tentativa}/3:`, result.error);
+      }
 
       if (result?.error) {
-        console.warn('[UploadFoto Storage Error]:', result.error);
         return base64Data;
       }
 
@@ -1430,11 +1435,23 @@ export class ApiService {
       if (cached && cached.length > 0) return cached;
     }
 
-    const { data, error } = await supabase
-      .from('tecnodrill_barras')
-      .select('*')
-      .eq('furo_id', furoId)
-      .order('numero_barra', { ascending: true });
+    // Registros cuja foto ficou em Base64 no banco (upload falhou no campo) NÃO são baixados com a foto:
+    // cada um pesa megabytes e travava a abertura da obra. Eles vêm sem a foto e são reparados em segundo plano.
+    const [comUrl, pendentes] = await Promise.all([
+      supabase
+        .from('tecnodrill_barras')
+        .select('*')
+        .eq('furo_id', furoId)
+        .or('foto_url.is.null,foto_url.not.like."data:*"')
+        .order('numero_barra', { ascending: true }),
+      supabase
+        .from('tecnodrill_barras')
+        .select(this.barraCamposSemFoto)
+        .eq('furo_id', furoId)
+        .like('foto_url', 'data:%')
+        .order('numero_barra', { ascending: true })
+    ]);
+    const error = comUrl.error || pendentes.error;
 
     if (error) {
       const cached = await OfflineDatabase.getCachedBarras(furoId);
@@ -1442,7 +1459,14 @@ export class ApiService {
       return [];
     }
 
-    const rawBarras = data || [];
+    const idsPendentes = new Set<string>(((pendentes.data as any[]) || []).map((b: any) => b.id));
+    const rawBarras: any[] = [
+      ...((comUrl.data as any[]) || []),
+      ...((pendentes.data as any[]) || []).map((b: any) => ({ ...b, foto_url: null, fotos: null }))
+    ].sort((a, b) => (Number(a.numero_barra) || 0) - (Number(b.numero_barra) || 0));
+    if (idsPendentes.size > 0) {
+      this.repararFotosPendentes(furoId, Array.from(idsPendentes)).catch(() => {});
+    }
     let needsRecalculation = false;
     for (const b of rawBarras) {
       const { meta } = parseBarraObservacao(b.observacao);
@@ -1458,9 +1482,62 @@ export class ApiService {
       return await this.resequenceBarras(furoId);
     }
 
-    const parsedBarras = await withPrivatePhotos(rawBarras.map((b: any) => this.mapRawBarra(b, true)));
+    const parsedBarras = (await withPrivatePhotos(rawBarras.map((b: any) => this.mapRawBarra(b, true))))
+      .map(b => (idsPendentes.has(b.id) ? { ...b, foto_pendente: true } : b));
     OfflineDatabase.cacheBarras(furoId, parsedBarras).catch(() => {});
     return parsedBarras;
+  }
+
+  private static readonly barraCamposSemFoto = 'id, furo_id, numero_barra, tipo_registro, metros, metros_acumulados, diametro, numero_os, tem_caixa, angulo_pitch, profundidade_cm, distancia_pista_cm, latitude, longitude, endereco, observacao, horario_registro, registrado_por';
+  private static readonly reparosEmAndamento = new Set<string>();
+
+  /**
+   * Envia para o Storage as fotos que ficaram em Base64 no banco e troca pelo link.
+   * Roda em segundo plano, um registro por vez, e avisa a tela quando termina.
+   */
+  private static async repararFotosPendentes(furoId: string, ids: string[]): Promise<void> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (this.reparosEmAndamento.has(furoId)) return;
+    this.reparosEmAndamento.add(furoId);
+    let reparados = 0;
+    try {
+      for (const id of ids) {
+        try {
+          const { data: row } = await supabase
+            .from('tecnodrill_barras')
+            .select('id, furo_id, numero_barra, foto_url, fotos')
+            .eq('id', id)
+            .single();
+          if (!row) continue;
+          const enviados = new Map<string, string>();
+          const enviar = async (f: string, nome: string): Promise<string> => {
+            if (!enviados.has(f)) enviados.set(f, await this.uploadFoto(f, furoId, nome));
+            return enviados.get(f) as string;
+          };
+          const originais: any[] = Array.isArray((row as any).fotos) ? (row as any).fotos : [];
+          const fotos: string[] = [];
+          for (let i = 0; i < originais.length; i++) {
+            const f = originais[i];
+            fotos.push(typeof f === 'string' && f.startsWith('data:image') ? await enviar(f, `barra_${(row as any).numero_barra}_sub_${i}`) : f);
+          }
+          let principal: string = (row as any).foto_url || '';
+          if (principal.startsWith('data:image')) principal = await enviar(principal, `barra_${(row as any).numero_barra}`);
+          // Só grava se TODAS as fotos subiram (nunca troca foto boa por nada)
+          if (principal.startsWith('data:') || fotos.some(f => typeof f === 'string' && f.startsWith('data:'))) continue;
+          const patch: any = { foto_url: principal || null };
+          if (originais.length > 0) patch.fotos = fotos;
+          const { data: upd, error: updErr } = await supabase.from('tecnodrill_barras').update(patch).eq('id', id).select('id');
+          if (!updErr && upd && upd.length === 1) reparados++;
+        } catch (e) {
+          console.warn('[Reparo de foto]:', e);
+        }
+      }
+    } finally {
+      this.reparosEmAndamento.delete(furoId);
+    }
+    if (reparados > 0 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tecnodrill:fotos-reparadas', { detail: { furoId } }));
+    }
   }
 
   public static async resequenceBarras(furoId: string): Promise<Barra[]> {
