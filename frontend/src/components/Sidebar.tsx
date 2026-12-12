@@ -1,4 +1,4 @@
-import { isPerfilGestao, podeVerValores, labelPerfil } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, labelPerfil, MOSTRAR_TERCEIROS } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -37,7 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, colla
         { path: '/app/obras', label: 'Serviços', icon: HardHat },
         { path: '/app/produtividade', label: 'Produtividade', icon: TrendingUp },
         // Terceiros = custos (R$): fora do menu de quem não vê valores
-        ...(podeVerValores(user.perfil) ? [{ path: '/app/terceiros', label: 'Terceiros', icon: Briefcase }] : []),
+        // Terceiros oculto por enquanto (MOSTRAR_TERCEIROS em utils/perfis)
+        ...(MOSTRAR_TERCEIROS && podeVerValores(user.perfil) ? [{ path: '/app/terceiros', label: 'Terceiros', icon: Briefcase }] : []),
         { path: '/app/performance', label: 'Performance', icon: Trophy },
         { path: '/app/manutencao', label: 'Manutenção', icon: Wrench },
         { path: '/app/usuarios', label: 'Usuários', icon: Users },
