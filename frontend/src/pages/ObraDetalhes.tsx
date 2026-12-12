@@ -34,7 +34,8 @@ import {
   FileSpreadsheet,
   Loader2,
   Calendar,
-  ArrowRightCircle
+  ArrowRightCircle,
+  ChevronDown
 } from 'lucide-react';
 import { exportarRelatorioFotograficoExcel } from '../utils/relatorioFotograficoExcel';
 
@@ -107,6 +108,16 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const [filterType, setFilterType] = useState<'TODOS' | 'COM_CAIXA' | 'SEM_CAIXA'>('TODOS');
   const [mesFilter, setMesFilter] = useState<string>('ALL');
   const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
+  // Celular: equipe e indicadores ficam recolhidos; botões de Excel não aparecem
+  const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const [equipeAberta, setEquipeAberta] = useState(false);
+  const [indicadoresAbertos, setIndicadoresAbertos] = useState(false);
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -678,7 +689,20 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
               {servico.cliente} • {sanitizeLocalidade(servico.local, servico.cidade, servico.uf)}
             </p>
             
-            {/* Lista Completa da Equipe (Multi-Técnicos com remoção direta para gestores) */}
+            {/* Lista Completa da Equipe (no celular fica recolhida) */}
+            {isMobile && (isGestor || currentNavegadores.length + currentOperadores.length > 0) && (
+              <button
+                type="button"
+                onClick={() => setEquipeAberta(v => !v)}
+                aria-expanded={equipeAberta}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-card)', color: 'var(--text-main)', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: equipeAberta ? 8 : 0 }}
+              >
+                <Users size={13} color="var(--primary)" />
+                <span>Equipe ({currentNavegadores.length + currentOperadores.length})</span>
+                <ChevronDown size={14} style={{ color: 'var(--text-muted)', transition: 'transform 0.2s ease', transform: equipeAberta ? 'rotate(180deg)' : 'none' }} />
+              </button>
+            )}
+            {(!isMobile || equipeAberta) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {/* Navegadores */}
               {currentNavegadores.map((nav, idx) => (
@@ -814,6 +838,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                 </button>
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -880,7 +905,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             </>
           )}
 
-          {/* Botão Relatório Fotográfico em Excel */}
+          {/* Botão Relatório Fotográfico em Excel (só no computador) */}
+          {!isMobile && (
           <button
             type="button"
             onClick={handleExportarRelatorioFotografico}
@@ -920,6 +946,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             )}
             <span>{gerandoRelatorioFoto ? 'Gerando...' : 'Relatório Fotográfico (.xlsx)'}</span>
           </button>
+          )}
 
           {/* Botão Novo Registro */}
           <button
@@ -1119,6 +1146,25 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         </div>
       </div>
 
+      {isMobile && servico.categoria !== 'VISTORIA' && (
+        <button
+          type="button"
+          onClick={() => setIndicadoresAbertos(v => !v)}
+          aria-expanded={indicadoresAbertos}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(240, 90, 34, 0.45)', backgroundColor: 'var(--bg-card)', color: 'var(--text-main)', cursor: 'pointer', textAlign: 'left' }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase' }}>
+              {isGestor ? `Produção do mês (${formatMesLabel(currentMesRef)})` : `Meus metros no mês (${formatMesLabel(currentMesRef)})`}
+            </span>
+            <strong style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>{metrosMesAtual.toFixed(1)}m</strong>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', marginLeft: 8 }}>{indicadoresAbertos ? 'Ocultar indicadores' : 'Ver indicadores'}</span>
+          </div>
+          <ChevronDown size={18} style={{ color: 'var(--text-muted)', flexShrink: 0, transition: 'transform 0.2s ease', transform: indicadoresAbertos ? 'rotate(180deg)' : 'none' }} />
+        </button>
+      )}
+
+      {(!isMobile || indicadoresAbertos || servico.categoria === 'VISTORIA') && (<>
       {servico.categoria === 'VISTORIA' ? (
         <div
           style={{
@@ -1153,11 +1199,12 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
       <div 
         style={{
           display: 'grid',
-          gridTemplateColumns: isGestor ? 'repeat(auto-fit, minmax(180px, 1fr))' : 'repeat(auto-fit, minmax(200px, 1fr))',
+          gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : isGestor ? 'repeat(auto-fit, minmax(180px, 1fr))' : 'repeat(auto-fit, minmax(200px, 1fr))',
           gap: '12px'
         }}
       >
-        {/* Card Fixo: Produção do Mês Atual (sempre visível para evitar confusão com acumulado) */}
+        {/* Card Fixo: Produção do Mês Atual (no celular já aparece no botão de indicadores) */}
+        {!isMobile && (
         <div
           style={{
             backgroundColor: 'var(--bg-card)',
@@ -1177,6 +1224,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             {barrasMesAtual.length} apontamento{barrasMesAtual.length === 1 ? '' : 's'} neste mês
           </span>
         </div>
+        )}
 
         {/* Card 1: Progresso / Meus Metros no Período */}
         <div 
@@ -1431,6 +1479,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </div>
         </div>
       )}
+      </>)}
 
       {/* 4. SUBHEADER TABS: FOTOS | MAPA (PADRÃO JLE) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1480,15 +1529,16 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         {activeTab === 'fotos' && (
           <>
             {/* Filter Pills and Sort Bar */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: isMobile ? 'nowrap' : 'wrap', gap: isMobile ? '6px' : '10px' }}>
               {/* Pills */}
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: isMobile ? 'nowrap' : 'wrap', minWidth: 0 }}>
                 <button
                   onClick={() => setFilterType('TODOS')}
                   style={{
-                    padding: '6px 14px',
+                    padding: isMobile ? '7px 10px' : '6px 14px',
                     borderRadius: '20px',
                     fontSize: '11px',
+                    whiteSpace: 'nowrap',
                     fontWeight: 700,
                     backgroundColor: filterType === 'TODOS' ? 'var(--primary)' : 'var(--bg-card)',
                     color: filterType === 'TODOS' ? '#FFFFFF' : 'var(--text-muted)',
@@ -1496,15 +1546,16 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  TODOS ({barrasPeriodo.length})
+                  {isMobile ? 'Todos' : 'TODOS'} ({barrasPeriodo.length})
                 </button>
 
                 <button
                   onClick={() => setFilterType('COM_CAIXA')}
                   style={{
-                    padding: '6px 14px',
+                    padding: isMobile ? '7px 10px' : '6px 14px',
                     borderRadius: '20px',
                     fontSize: '11px',
+                    whiteSpace: 'nowrap',
                     fontWeight: 700,
                     backgroundColor: filterType === 'COM_CAIXA' ? 'var(--primary)' : 'var(--bg-card)',
                     color: filterType === 'COM_CAIXA' ? '#FFFFFF' : 'var(--text-muted)',
@@ -1512,15 +1563,16 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  POSSUI CAIXA ({totalComCaixaVisiveis})
+                  {isMobile ? 'C/ caixa' : 'POSSUI CAIXA'} ({totalComCaixaVisiveis})
                 </button>
 
                 <button
                   onClick={() => setFilterType('SEM_CAIXA')}
                   style={{
-                    padding: '6px 14px',
+                    padding: isMobile ? '7px 10px' : '6px 14px',
                     borderRadius: '20px',
                     fontSize: '11px',
+                    whiteSpace: 'nowrap',
                     fontWeight: 700,
                     backgroundColor: filterType === 'SEM_CAIXA' ? 'var(--primary)' : 'var(--bg-card)',
                     color: filterType === 'SEM_CAIXA' ? '#FFFFFF' : 'var(--text-muted)',
@@ -1528,16 +1580,19 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  SEM CAIXA ({totalSemCaixaVisiveis})
+                  {isMobile ? 'S/ caixa' : 'SEM CAIXA'} ({totalSemCaixaVisiveis})
                 </button>
               </div>
 
               {/* Right: Count, Export Excel and Sort */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                {!isMobile && (
                 <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
                   {filteredBarras.length} fotos
                 </span>
+                )}
 
+                {!isMobile && (
                 <button
                   type="button"
                   onClick={handleExportarRelatorioFotografico}
@@ -1577,16 +1632,19 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   )}
                   <span>{gerandoRelatorioFoto ? 'Gerando...' : 'Fotos Excel'}</span>
                 </button>
+                )}
 
                 <button
                   onClick={() => setSortOrder(prev => prev === 'DESC' ? 'ASC' : 'DESC')}
+                  title={sortOrder === 'DESC' ? 'Mais recentes primeiro (toque para inverter)' : 'Mais antigos primeiro (toque para inverter)'}
+                  aria-label={sortOrder === 'DESC' ? 'Ordenação: mais recentes primeiro' : 'Ordenação: mais antigos primeiro'}
                   style={{
-                    padding: '5px 10px',
+                    padding: isMobile ? '6px 9px' : '5px 10px',
                     fontSize: '11px',
                     fontWeight: 700,
                     backgroundColor: 'var(--bg-card)',
                     border: '1px solid var(--border-color)',
-                    borderRadius: 'var(--radius-sm)',
+                    borderRadius: isMobile ? '20px' : 'var(--radius-sm)',
                     color: 'var(--text-muted)',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1594,8 +1652,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  <ArrowUpDown size={12} />
-                  <span>{sortOrder === 'DESC' ? 'MAIS RECENTES (NOVO → ANTIGO)' : 'MAIS ANTIGOS (ANTIGO → NOVO)'}</span>
+                  <ArrowUpDown size={isMobile ? 15 : 12} />
+                  {!isMobile && <span>{sortOrder === 'DESC' ? 'MAIS RECENTES (NOVO → ANTIGO)' : 'MAIS ANTIGOS (ANTIGO → NOVO)'}</span>}
                 </button>
               </div>
             </div>
