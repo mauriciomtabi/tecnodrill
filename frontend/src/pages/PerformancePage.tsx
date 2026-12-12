@@ -43,16 +43,25 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
         // Vistorias não entram em performance (sem metragem)
         setServicos(servs.filter(s => s.categoria !== 'VISTORIA'));
 
-        // Carregar barras de todas as obras ativas
-        const allBarras: Barra[] = [];
-        for (const s of servs) {
-          const furos = await ApiService.getFuros(s.id);
-          for (const f of furos) {
-            const b = await ApiService.getBarras(f.id);
-            allBarras.push(...b.filter(x => !isRegistroVistoria(x)));
-          }
+        // Carrega todos os registros em lote (sem fotos). Antes era uma consulta por furo, em fila,
+        // o que deixava a tela de Metas lenta para abrir.
+        const lote = await ApiService.getFurosEBarrasAnalitico();
+        let allBarras: Barra[];
+        if (lote) {
+          allBarras = lote.barras;
+        } else {
+          const porServico = await Promise.all(servs.map(async (s) => {
+            try {
+              const furos = await ApiService.getFuros(s.id);
+              const listas = await Promise.all(furos.map(f => ApiService.getBarrasAnalitico(f.id).catch(() => [] as Barra[])));
+              return listas.flat();
+            } catch (_) {
+              return [] as Barra[];
+            }
+          }));
+          allBarras = porServico.flat();
         }
-        setBarras(allBarras);
+        setBarras(allBarras.filter(x => !isRegistroVistoria(x)));
       } catch (err) {
         console.error('Erro ao carregar dados de performance:', err);
       } finally {
