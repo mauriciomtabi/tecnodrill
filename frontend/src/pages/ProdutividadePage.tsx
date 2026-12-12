@@ -23,7 +23,8 @@ import {
   FileSpreadsheet,
   Calendar,
   Mail,
-  Camera
+  Camera,
+  ChevronDown
 } from 'lucide-react';
 import { exportarRelatorioMedicaoServico, exportarRelatorioMedicaoConsolidado, extrairDataBarra } from '../utils/relatorioMedicaoExcel';
 import { exportarRelatorioFotograficoExcel } from '../utils/relatorioFotograficoExcel';
@@ -101,6 +102,15 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
     return () => observer.disconnect();
   }, [loading]);
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  // Celular: filtros recolhidos e gráfico em barras horizontais
+  const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
 
   useEffect(() => {
     if (isGestor) {
@@ -119,7 +129,17 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
       setServicos(servs);
 
       const barrasMap: Record<string, Barra[]> = {};
-      await Promise.all(
+      const lote = await ApiService.getFurosEBarrasAnalitico();
+      if (lote) {
+        const furoPorId = new Map(lote.furos.map(f => [f.id, f]));
+        const servIds = new Set(servs.map(s => s.id));
+        servs.forEach(s => { barrasMap[s.id] = []; });
+        lote.barras.forEach(item => {
+          const f = furoPorId.get(item.furo_id);
+          if (!f || !servIds.has(f.servico_id) || isRegistroVistoria(item)) return;
+          barrasMap[f.servico_id].push({ ...item, data_registro: item.data_registro || item.horario_registro || f.data_furo || '' });
+        });
+      } else await Promise.all(
         servs.map(async (s) => {
           try {
             const furos = await ApiService.getFuros(s.id);
@@ -758,91 +778,94 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', paddingBottom: '40px' }}>
 
       {/* ────────────────────────────────────────────────────────────────
-          1. BARRA DE FILTROS SUPERIOR (PADRÃO BI JLE FILTER-BAR)
+          1. BARRA DE FILTROS SUPERIOR (no celular fica recolhida)
       ────────────────────────────────────────────────────────────────── */}
-      <div 
-        style={{ 
-          backgroundColor: 'var(--bg-card)', 
-          border: '1px solid var(--border-color)', 
-          borderRadius: '12px', 
-          padding: '16px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '14px',
-          boxShadow: 'var(--shadow-sm)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '32px', height: '32px', borderRadius: '8px', backgroundColor: 'rgba(240, 90, 34, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
-              <Filter size={16} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
-                {isGestor ? 'Filtros Analíticos & Período' : 'Filtros de Produção & Período'}
-              </h3>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                {isGestor ? 'Controle temporal consolidado para medição de produtividade e financeiro' : semValores ? 'Filtre a metragem por período e por obra' : 'Filtre sua metragem por período e por obra'}
-              </span>
-            </div>
-          </div>
+      <style>{`
+        .td-filtro-campo { min-width: 0; }
+        .td-filtro-input {
+          display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+          height: 40px; margin: 0; padding: 0 12px;
+          background-color: var(--bg-app); border: 1px solid var(--border-color); border-radius: 8px;
+          font-size: 13px; font-weight: 700; color: var(--text-main); color-scheme: dark light; cursor: pointer;
+          -webkit-appearance: none; appearance: none; line-height: 40px; text-align: left;
+        }
+        select.td-filtro-input {
+          padding-right: 34px; line-height: normal; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238BA6B5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+          background-repeat: no-repeat; background-position: right 12px center;
+        }
+        .td-filtro-input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+        .td-filtro-input::-webkit-calendar-picker-indicator { opacity: 0.7; cursor: pointer; }
+        .td-atalhos { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .td-atalho {
+          padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-color);
+          background-color: var(--bg-card); color: var(--text-main); font-size: 11.5px; font-weight: 600;
+          cursor: pointer; white-space: nowrap; transition: all 0.15s ease; flex-shrink: 0;
+        }
+        .td-atalho:hover { color: var(--primary); border-color: var(--primary); }
+        .td-atalho.ativo { background-color: rgba(240, 90, 34, 0.15); border-color: var(--primary); color: var(--primary); font-weight: 800; }
+        @media (max-width: 767px) {
+          .td-filtro-input { font-size: 16px; font-weight: 600; height: 44px; line-height: 44px; }
+          .td-atalhos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+          .td-atalho { padding: 9px 4px; font-size: 12.5px; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+        }
+      `}</style>
+      {(() => {
+        const iso = (d: Date) => d.toISOString().split('T')[0];
+        const mesRange = (offset: number): [string, string] => {
+          const d = new Date();
+          d.setDate(1);
+          d.setMonth(d.getMonth() + offset);
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const lastDay = new Date(y, d.getMonth() + 1, 0).getDate();
+          return [`${y}-${m}-01`, `${y}-${m}-${lastDay}`];
+        };
+        const atalhos: { label: string; curto: string; range: () => [string, string]; periodo: PeriodoRapido }[] = [
+          { label: 'Hoje', curto: 'Hoje', range: () => { const h = iso(new Date()); return [h, h]; }, periodo: 'HOJE' },
+          { label: 'Últimos 7 Dias', curto: '7 dias', range: () => { const ini = new Date(); ini.setDate(ini.getDate() - 7); return [iso(ini), iso(new Date())]; }, periodo: 'SEMANA' },
+          { label: 'Este Mês', curto: 'Este mês', range: () => mesRange(0), periodo: 'MES' },
+          { label: 'Mês Anterior', curto: 'Mês anterior', range: () => mesRange(-1), periodo: 'CUSTOM' },
+          { label: 'Ano Atual', curto: 'Ano atual', range: () => { const y = new Date().getFullYear(); return [`${y}-01-01`, `${y}-12-31`]; }, periodo: 'ANO' },
+          { label: 'Todo o Histórico', curto: 'Histórico', range: () => ['', ''], periodo: 'GERAL' }
+        ];
+        const atalhoAtivo = atalhos.find(a => { const [i, f] = a.range(); return i === dataInicio && f === dataFim; });
+        const fmt = (v: string) => v ? v.split('-').reverse().join('/') : '';
+        const resumoPeriodo = atalhoAtivo ? ({ '7 dias': 'Últimos 7 dias', 'Histórico': 'Todo o histórico' } as Record<string, string>)[atalhoAtivo.curto] || atalhoAtivo.curto : (dataInicio || dataFim) ? `${fmt(dataInicio) || '...'} a ${fmt(dataFim) || '...'}` : 'Todo o histórico';
+        const filtrosAtivos = (filtroSegmento !== 'TODOS' ? 1 : 0) + (filtroServico !== 'TODOS' ? 1 : 0) + (isGestor && filtroTerceiro !== 'TODOS' ? 1 : 0);
+        const mostrarCampos = !isMobile || filtrosAbertos;
+        const iconBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 10, cursor: 'pointer', flexShrink: 0 };
 
+        const botoesAcao = isMobile ? (
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+            {isGestor && (
+              <button type="button" onClick={() => setShowEmailModal(true)} title="E-mails automáticos" aria-label="E-mails automáticos" style={{ ...iconBtn, backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', color: '#F05A22' }}>
+                <Mail size={17} />
+              </button>
+            )}
+            <button type="button" onClick={handleExportExcel} title="Exportar Excel" aria-label="Exportar Excel" style={{ ...iconBtn, backgroundColor: '#1E7E34', border: 'none', color: '#FFFFFF', boxShadow: '0 4px 12px rgba(30, 126, 52, 0.25)' }}>
+              <Download size={17} />
+            </button>
+          </div>
+        ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {/* Botão Configurar E-mail Diário (Apenas Gestores) */}
             {isGestor && (
               <button
                 type="button"
                 onClick={() => setShowEmailModal(true)}
                 title="Configurações de envio automático de relatório diário por e-mail"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  backgroundColor: 'var(--bg-app)',
-                  color: 'var(--text-main)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '9px 15px',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  boxShadow: 'var(--shadow-sm)',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.borderColor = '#F05A22';
-                  e.currentTarget.style.color = '#F05A22';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-color)';
-                  e.currentTarget.style.color = 'var(--text-main)';
-                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', backgroundColor: 'var(--bg-app)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '9px 15px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', boxShadow: 'var(--shadow-sm)', transition: 'all 0.2s ease' }}
+                onMouseOver={(e) => { e.currentTarget.style.borderColor = '#F05A22'; e.currentTarget.style.color = '#F05A22'; }}
+                onMouseOut={(e) => { e.currentTarget.style.borderColor = 'var(--border-color)'; e.currentTarget.style.color = 'var(--text-main)'; }}
               >
                 <Mail size={15} color="#F05A22" />
                 <span>E-mails Automáticos</span>
               </button>
             )}
-
-            {/* Botão Exportar Relatório Excel (.xlsx) */}
             <button
               type="button"
               onClick={handleExportExcel}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: '#1E7E34',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '9px 16px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(30, 126, 52, 0.25)',
-                transition: 'var(--transition)'
-              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', backgroundColor: '#1E7E34', color: '#FFFFFF', border: 'none', borderRadius: '8px', padding: '9px 16px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(30, 126, 52, 0.25)', transition: 'var(--transition)' }}
               onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#155D27'}
               onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#1E7E34'}
             >
@@ -850,224 +873,153 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
               <span>{isGestor ? 'Exportar Relatório Excel (.xlsx)' : semValores ? 'Exportar Produção (.xlsx)' : 'Exportar Minha Produção (.xlsx)'}</span>
             </button>
           </div>
-        </div>
+        );
 
-        {/* Inputs de Filtro no Topo (Período por Calendário) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end' }}>
-          
-          {/* Filtro: Data Início */}
-          <div>
-            <label htmlFor="filtro-data-inicio" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
-              <Calendar size={13} style={{ color: 'var(--primary)' }} />
-              Período: Início
-            </label>
-            <input
-              id="filtro-data-inicio"
-              type="date"
-              value={dataInicio}
-              onChange={(e) => {
-                setDataInicio(e.target.value);
-                setPeriodoRapido('CUSTOM');
-              }}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '8px',
-                padding: '8px 12px',
-                fontSize: '13px',
-                fontWeight: 700,
-                color: 'var(--text-main)',
-                colorScheme: 'dark light',
-                cursor: 'pointer'
-              }}
-            />
-          </div>
-
-          {/* Filtro: Data Fim */}
-          <div>
-            <label htmlFor="filtro-data-fim" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
-              <Calendar size={13} style={{ color: 'var(--primary)' }} />
-              Período: Fim
-            </label>
-            <input
-              id="filtro-data-fim"
-              type="date"
-              value={dataFim}
-              onChange={(e) => {
-                setDataFim(e.target.value);
-                setPeriodoRapido('CUSTOM');
-              }}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '8px',
-                padding: '8px 12px',
-                fontSize: '13px',
-                fontWeight: 700,
-                color: 'var(--text-main)',
-                colorScheme: 'dark light',
-                cursor: 'pointer'
-              }}
-            />
-          </div>
-
-          {/* Filtro de Segmento */}
-          <div>
-            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
-              Segmento
-            </label>
-            <select
-              value={filtroSegmento}
-              onChange={(e) => setFiltroSegmento(e.target.value)}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '8px',
-                padding: '9px 12px',
-                fontSize: '13px',
-                fontWeight: 700,
-                color: 'var(--text-main)',
-                cursor: 'pointer'
-              }}
-            >
-              <option value="TODOS">Todos os Segmentos</option>
-              <option value="SANEAMENTO">💧 Saneamento</option>
-              <option value="RODOVIA">🛣️ Rodovia</option>
-              <option value="TELECOM">📡 Telecom</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="produtividade-servico" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>Serviço / Obra</label>
-            <select id="produtividade-servico" value={filtroServico} onChange={e => setFiltroServico(e.target.value)} style={{ width: '100%', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '9px 12px', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-              <option value="TODOS">{escopoTotal ? 'Todos os Serviços' : 'Todas as Minhas Obras'}</option>
-              {servicosVisiveis.map(s => <option key={s.id} value={s.id}>{s.id} — {s.nome}</option>)}
-            </select>
-          </div>
-
-          {isGestor && (
-            <div>
-              <label htmlFor="produtividade-terceiro" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>Terceiro / Autor da produção</label>
-              <select id="produtividade-terceiro" value={filtroTerceiro} onChange={e => setFiltroTerceiro(e.target.value)} style={{ width: '100%', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '9px 12px', fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-                <option value="TODOS">Todos os Terceiros</option>
-                {terceirosDisponiveis.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
-              </select>
+        return (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '12px',
+              padding: isMobile ? '12px 14px' : '16px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: isMobile ? '12px' : '14px',
+              boxShadow: 'var(--shadow-sm)',
+              boxSizing: 'border-box',
+              minWidth: 0
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: isMobile ? 'nowrap' : 'wrap', gap: '12px' }}>
+              {isMobile ? (
+                <button
+                  type="button"
+                  onClick={() => setFiltrosAbertos(v => !v)}
+                  aria-expanded={filtrosAbertos}
+                  style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'var(--text-main)' }}
+                >
+                  <div style={{ position: 'relative', width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(240, 90, 34, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', flexShrink: 0 }}>
+                    <Filter size={17} />
+                    {filtrosAtivos > 0 && (
+                      <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: 'var(--primary)', color: '#FFF', fontSize: 10.5, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px', boxSizing: 'border-box' }}>{filtrosAtivos}</span>
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 800 }}>
+                      Filtros
+                      <ChevronDown size={16} style={{ transition: 'transform 0.2s ease', transform: filtrosAbertos ? 'rotate(180deg)' : 'none', color: 'var(--text-muted)' }} />
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {resumoPeriodo}{filtrosAtivos > 0 ? ` · ${filtrosAtivos} filtro${filtrosAtivos > 1 ? 's' : ''}` : ''}
+                    </div>
+                  </div>
+                </button>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', backgroundColor: 'rgba(240, 90, 34, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
+                    <Filter size={16} />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
+                      {isGestor ? 'Filtros Analíticos & Período' : 'Filtros de Produção & Período'}
+                    </h3>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      {isGestor ? 'Controle temporal consolidado para medição de produtividade e financeiro' : semValores ? 'Filtre a metragem por período e por obra' : 'Filtre sua metragem por período e por obra'}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {botoesAcao}
             </div>
-          )}
 
-          <div style={{ alignSelf: 'end' }}>
-            <button type="button" onClick={limparFiltros} title="Limpar todos os filtros" aria-label="Limpar todos os filtros" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 38, padding: '9px 14px', border: '1px solid var(--border-color)', borderRadius: 8, backgroundColor: 'var(--bg-app)', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer' }}>
-              <Eraser size={18} aria-hidden="true" /> Limpar filtros
-            </button>
+            {/* Atalhos de período no celular: dentro do painel recolhível, em grade (nada cortado) */}
+            {isMobile && filtrosAbertos && (
+              <div className="td-atalhos">
+                {atalhos.map(a => (
+                  <button key={a.label} type="button" className={`td-atalho${atalhoAtivo?.label === a.label ? ' ativo' : ''}`} onClick={() => { const [i, f] = a.range(); setDataInicio(i); setDataFim(f); setPeriodoRapido(a.periodo); }}>
+                    {a.curto}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {mostrarCampos && (
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(auto-fit, minmax(170px, 1fr))', gap: isMobile ? '10px' : '12px', alignItems: 'end', paddingTop: isMobile ? 12 : 0, borderTop: isMobile ? '1px solid var(--border-color)' : 'none' }}>
+                <div className="td-filtro-campo">
+                  <label htmlFor="filtro-data-inicio" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
+                    <Calendar size={13} style={{ color: 'var(--primary)' }} />
+                    Período: Início
+                  </label>
+                  <input id="filtro-data-inicio" className="td-filtro-input" type="date" value={dataInicio} onChange={(e) => { setDataInicio(e.target.value); setPeriodoRapido('CUSTOM'); }} />
+                </div>
+
+                <div className="td-filtro-campo">
+                  <label htmlFor="filtro-data-fim" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
+                    <Calendar size={13} style={{ color: 'var(--primary)' }} />
+                    Período: Fim
+                  </label>
+                  <input id="filtro-data-fim" className="td-filtro-input" type="date" value={dataFim} onChange={(e) => { setDataFim(e.target.value); setPeriodoRapido('CUSTOM'); }} />
+                </div>
+
+                <div className="td-filtro-campo">
+                  <label htmlFor="produtividade-segmento" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>
+                    Segmento
+                  </label>
+                  <select id="produtividade-segmento" className="td-filtro-input" value={filtroSegmento} onChange={(e) => setFiltroSegmento(e.target.value)}>
+                    <option value="TODOS">Todos os Segmentos</option>
+                    <option value="SANEAMENTO">💧 Saneamento</option>
+                    <option value="RODOVIA">🛣️ Rodovia</option>
+                    <option value="TELECOM">📡 Telecom</option>
+                  </select>
+                </div>
+
+                <div className="td-filtro-campo">
+                  <label htmlFor="produtividade-servico" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>Serviço / Obra</label>
+                  <select id="produtividade-servico" className="td-filtro-input" value={filtroServico} onChange={e => setFiltroServico(e.target.value)}>
+                    <option value="TODOS">{escopoTotal ? 'Todos os Serviços' : 'Todas as Minhas Obras'}</option>
+                    {servicosVisiveis.map(s => <option key={s.id} value={s.id}>{s.id} — {s.nome}</option>)}
+                  </select>
+                </div>
+
+                {isGestor && (
+                  <div className="td-filtro-campo">
+                    <label htmlFor="produtividade-terceiro" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase' }}>Terceiro / Autor</label>
+                    <select id="produtividade-terceiro" className="td-filtro-input" value={filtroTerceiro} onChange={e => setFiltroTerceiro(e.target.value)}>
+                      <option value="TODOS">Todos os Terceiros</option>
+                      {terceirosDisponiveis.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                <div className="td-filtro-campo" style={{ alignSelf: 'end', display: isMobile ? 'flex' : 'block', gap: 8 }}>
+                  <button type="button" onClick={limparFiltros} title="Limpar todos os filtros" aria-label="Limpar todos os filtros" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: isMobile ? 44 : 40, flex: isMobile ? 1 : undefined, padding: '0 14px', border: '1px solid var(--border-color)', borderRadius: 8, backgroundColor: 'var(--bg-app)', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer', boxSizing: 'border-box' }}>
+                    <Eraser size={18} aria-hidden="true" /> Limpar filtros
+                  </button>
+                  {isMobile && (
+                    <button type="button" onClick={() => setFiltrosAbertos(false)} style={{ height: 44, flex: 1, border: 'none', borderRadius: 8, backgroundColor: 'var(--primary)', color: '#FFF', fontWeight: 800, cursor: 'pointer' }}>
+                      Aplicar
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Atalhos Rápidos de Período (computador) */}
+            {!isMobile && (
+              <div className="td-atalhos" style={{ paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', marginRight: '4px', letterSpacing: '0.3px' }}>
+                  Atalhos:
+                </span>
+                {atalhos.map(a => (
+                  <button key={a.label} type="button" className={`td-atalho${atalhoAtivo?.label === a.label ? ' ativo' : ''}`} onClick={() => { const [i, f] = a.range(); setDataInicio(i); setDataFim(f); setPeriodoRapido(a.periodo); }}>
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-
-        </div>
-
-        {/* Atalhos Rápidos de Período */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
-          <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', marginRight: '4px', letterSpacing: '0.3px' }}>
-            Atalhos:
-          </span>
-          {[
-            {
-              label: 'Hoje',
-              action: () => {
-                const hoje = new Date().toISOString().split('T')[0];
-                setDataInicio(hoje);
-                setDataFim(hoje);
-                setPeriodoRapido('HOJE');
-              }
-            },
-            {
-              label: 'Últimos 7 Dias',
-              action: () => {
-                const fim = new Date();
-                const ini = new Date();
-                ini.setDate(ini.getDate() - 7);
-                setDataInicio(ini.toISOString().split('T')[0]);
-                setDataFim(fim.toISOString().split('T')[0]);
-                setPeriodoRapido('SEMANA');
-              }
-            },
-            {
-              label: 'Este Mês',
-              action: () => {
-                const d = new Date();
-                const y = d.getFullYear();
-                const m = String(d.getMonth() + 1).padStart(2, '0');
-                const lastDay = new Date(y, d.getMonth() + 1, 0).getDate();
-                setDataInicio(`${y}-${m}-01`);
-                setDataFim(`${y}-${m}-${lastDay}`);
-                setPeriodoRapido('MES');
-              }
-            },
-            {
-              label: 'Mês Anterior',
-              action: () => {
-                const d = new Date();
-                d.setMonth(d.getMonth() - 1);
-                const y = d.getFullYear();
-                const m = String(d.getMonth() + 1).padStart(2, '0');
-                const lastDay = new Date(y, d.getMonth() + 1, 0).getDate();
-                setDataInicio(`${y}-${m}-01`);
-                setDataFim(`${y}-${m}-${lastDay}`);
-                setPeriodoRapido('CUSTOM');
-              }
-            },
-            {
-              label: 'Ano Atual',
-              action: () => {
-                const y = new Date().getFullYear();
-                setDataInicio(`${y}-01-01`);
-                setDataFim(`${y}-12-31`);
-                setPeriodoRapido('ANO');
-              }
-            },
-            {
-              label: 'Todo o Histórico',
-              action: () => {
-                setDataInicio('');
-                setDataFim('');
-                setPeriodoRapido('GERAL');
-              }
-            }
-          ].map(shortcut => (
-            <button
-              key={shortcut.label}
-              type="button"
-              onClick={shortcut.action}
-              style={{
-                padding: '4px 10px',
-                borderRadius: '6px',
-                border: '1px solid var(--border-color)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--text-main)',
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.color = 'var(--primary)';
-                e.currentTarget.style.borderColor = 'var(--primary)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.color = 'var(--text-main)';
-                e.currentTarget.style.borderColor = 'var(--border-color)';
-              }}
-            >
-              {shortcut.label}
-            </button>
-          ))}
-        </div>
-
-      </div>
+        );
+      })()}
 
       {/* ────────────────────────────────────────────────────────────────
           2. CARDS DE KPI (PADRÃO BI JLE - SEGREGADO POR PERFIL)
@@ -1298,10 +1250,35 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
       </div>
 
       {isGestor && (
-        <section aria-labelledby="receita-autores" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 14, padding: 24 }}>
-          <h3 id="receita-autores" style={{ margin: '0 0 6px', color: 'var(--text-main)' }}>Receita por Terceiro — Autor da produção</h3>
-          <p style={{ color: 'var(--text-muted)', margin: '0 0 18px', fontSize: 13 }}>Receita estimada da produção registrada por cada autor, conforme o preço da obra e os filtros acima. Cada registro é contado uma vez. Dias trabalhados: datas distintas com registros, incluindo caixas. Média diária: metros ÷ dias trabalhados.</p>
-          {receitaPorTerceiro.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>Nenhuma produção encontrada para os filtros selecionados.</p> : (
+        <section aria-labelledby="receita-autores" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 14, padding: isMobile ? '16px 14px' : 24, boxSizing: 'border-box', minWidth: 0 }}>
+          <h3 id="receita-autores" style={{ margin: '0 0 4px', color: 'var(--text-main)', fontSize: isMobile ? 15 : 16 }}>Receita por Terceiro</h3>
+          <p style={{ color: 'var(--text-muted)', margin: isMobile ? '0 0 14px' : '0 0 18px', fontSize: 12.5 }}>Estimativa por autor, conforme o período e os filtros.</p>
+          {receitaPorTerceiro.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>Nenhuma produção encontrada para os filtros selecionados.</p> : isMobile ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {receitaPorTerceiro.map(t => {
+                const pct = totais.totalReceita > 0 ? t.receita / totais.totalReceita * 100 : 0;
+                return (
+                  <button key={t.id} type="button" onClick={() => setFiltroTerceiro(t.id)} title="Filtrar por este autor" style={{ display: 'block', width: '100%', textAlign: 'left', background: 'var(--bg-app)', border: '1px solid var(--border-color)', borderRadius: 12, padding: '12px 14px', cursor: 'pointer', color: 'var(--text-main)', boxSizing: 'border-box' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+                      <span style={{ fontWeight: 800, fontSize: 14, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome}</span>
+                      <span style={{ color: '#2ECC71', fontWeight: 800, fontSize: 14, whiteSpace: 'nowrap', fontFamily: 'var(--font-mono)' }}>{t.receita.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <div style={{ flex: 1, height: 6, background: 'var(--bg-card)', borderRadius: 6 }}><div style={{ height: '100%', width: `${Math.min(100, Math.max(0, pct))}%`, background: '#2ECC71', borderRadius: 6 }} /></div>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', minWidth: 40, textAlign: 'right' }}>{pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                      <span><strong style={{ color: 'var(--text-main)' }}>{t.metros.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m</strong></span>
+                      <span>{t.diasTrabalhados}{t.registrosSemData > 0 ? '*' : ''} dia{t.diasTrabalhados === 1 ? '' : 's'}</span>
+                      <span>{t.mediaDiaria === null ? '—' : `${t.mediaDiaria.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/dia`}</span>
+                      <span>{t.registros} reg.</span>
+                      <span>{t.servicos.size} serv.</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', color: 'var(--text-main)', fontSize: 14 }}>
                 <thead><tr>{['Terceiro / Autor', 'Receita estimada', 'Participação', 'Metros', 'Dias trabalhados', 'Média diária', 'Registros', 'Serviços'].map(label => <th key={label} scope="col" style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{label}</th>)}</tr></thead>
@@ -1320,7 +1297,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
               </table>
             </div>
           )}
-          {receitaPorTerceiro.some(t => t.registrosSemData > 0) && <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 0 }}>* Contagem parcial: existem registros sem data completa. A média fica indisponível até completar essas datas.</p>}
+          {receitaPorTerceiro.some(t => t.registrosSemData > 0) && <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 0 }}>* Há registros sem data completa (contagem parcial).</p>}
         </section>
       )}
 
@@ -1333,10 +1310,10 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
           backgroundColor: 'var(--bg-card)', 
           border: '1px solid var(--border-color)', 
           borderRadius: '14px', 
-          padding: '22px 24px',
+          padding: isMobile ? '16px 14px' : '22px 24px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '18px',
+          gap: isMobile ? '14px' : '18px',
           boxShadow: 'var(--shadow-sm)',
           boxSizing: 'border-box'
         }}
@@ -1348,7 +1325,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
               <BarChart3 size={20} color="var(--primary)" />
               Evolução {granularidade === 'MENSAL' ? `Mensal (${dataInicio ? dataInicio.split('-')[0] : currentYear})` : granularidade === 'SEMANAL' ? 'Semanal' : 'Diária'}
             </h3>
-            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', display: isMobile ? 'none' : undefined }}>
               {isGestor && metricaEvolucao === 'FINANCEIRO' ? 'Comparativo de Receita e Custo Operacional por competência' : 'Volume de Perfuração Direcional em Metros'}
             </span>
           </div>
@@ -1373,7 +1350,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                     cursor: 'pointer'
                   }}
                 >
-                  Receita × Custo (R$)
+                  {isMobile ? 'Receita × Custo' : 'Receita × Custo (R$)'}
                 </button>
                 <button
                   type="button"
@@ -1410,7 +1387,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
                   cursor: 'pointer'
                 }}
               >
-                Mensal (12 Meses)
+                {isMobile ? 'Mensal' : 'Mensal (12 Meses)'}
               </button>
               <button
                 type="button"
@@ -1450,7 +1427,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
         </div>
 
         {/* Legenda do Gráfico de Evolução */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '18px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'flex-end', gap: '18px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
           {isGestor && metricaEvolucao === 'FINANCEIRO' ? (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1470,6 +1447,60 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
           )}
         </div>
 
+        {isMobile ? (
+          /* Celular: uma linha por período, com barras horizontais e valor sempre visível */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: granularidade === 'DIARIO' ? 6 : 8, maxHeight: granularidade === 'MENSAL' ? 'none' : 460, overflowY: granularidade === 'MENSAL' ? 'visible' : 'auto', margin: '0 -4px', padding: '0 4px' }}>
+            {dadosEvolucao.map((d) => {
+              const fin = isGestor && metricaEvolucao === 'FINANCEIRO';
+              const anoAlvo = dataInicio ? dataInicio.split('-')[0] : currentYear;
+              const ultDia = new Date(Number(anoAlvo), d.mesNum, 0).getDate();
+              const mesInicioStr = `${anoAlvo}-${String(d.mesNum).padStart(2, '0')}-01`;
+              const mesFimStr = `${anoAlvo}-${String(d.mesNum).padStart(2, '0')}-${String(ultDia).padStart(2, '0')}`;
+              const selecionado = granularidade === 'MENSAL' && Boolean(dataInicio && dataFim && mesFimStr >= dataInicio && mesInicioStr <= dataFim);
+              const pct = (v: number) => maxEvolucaoVal > 0 ? Math.min(100, (v / maxEvolucaoVal) * 100) : 0;
+              const vazio = fin ? (d.receita <= 0 && d.custo <= 0) : d.metros <= 0;
+              const barra = (v: number, cor: string, h: number) => (
+                <div style={{ height: h, background: 'rgba(139, 166, 181, 0.12)', borderRadius: h, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${v > 0 ? Math.max(pct(v), 2) : 0}%`, background: cor, borderRadius: h, transition: 'width 0.3s ease' }} />
+                </div>
+              );
+              return (
+                <button
+                  key={d.label}
+                  type="button"
+                  onClick={() => {
+                    if (granularidade !== 'MENSAL') return;
+                    setDataInicio(mesInicioStr);
+                    setDataFim(mesFimStr);
+                    setPeriodoRapido('CUSTOM');
+                  }}
+                  style={{
+                    display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) auto', alignItems: 'center', gap: 10,
+                    width: '100%', boxSizing: 'border-box', padding: '7px 8px', borderRadius: 10, cursor: granularidade === 'MENSAL' ? 'pointer' : 'default',
+                    border: selecionado ? '1px solid rgba(240, 90, 34, 0.55)' : '1px solid transparent',
+                    background: selecionado ? 'rgba(240, 90, 34, 0.08)' : 'transparent',
+                    opacity: vazio ? 0.45 : 1, textAlign: 'left', color: 'var(--text-main)'
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: selecionado ? 900 : 700, color: selecionado ? 'var(--primary)' : '#8BA6B5', whiteSpace: 'nowrap' }}>{d.label}</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    {fin ? (<>{barra(d.receita, '#2ECC71', 8)}{barra(d.custo, '#E74C3C', 8)}</>) : barra(d.metros, 'var(--primary)', 12)}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 58, fontFamily: 'var(--font-mono)', lineHeight: 1.25 }}>
+                    {fin ? (
+                      <>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#2ECC71' }}>{d.receita > 0 ? formatDataLabel(d.receita, true) : '—'}</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#E74C3C' }}>{d.custo > 0 ? formatDataLabel(d.custo, true) : '—'}</span>
+                      </>
+                    ) : (
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: d.metros > 0 ? 'var(--primary)' : 'var(--text-muted)' }}>{d.metros > 0 ? formatDataLabel(d.metros, false) : '—'}</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (<>
         {/* Visualizador de Barras Analíticas com Largura Total (100% da Extensão Lateral) */}
         <div style={{ position: 'relative', width: '100%', minWidth: 0, height: '310px', display: 'flex', flexDirection: 'column' }}>
           
@@ -1753,6 +1784,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
           </div>
 
         </div>
+        </>)}
 
       </div>
 
