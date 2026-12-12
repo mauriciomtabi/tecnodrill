@@ -1,4 +1,4 @@
-import { isPerfilGestao, podeVerValores } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, MOSTRAR_TERCEIROS } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -50,7 +50,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       id: 'performance', label: 'Metas', titulo: 'Performance & Metas',
       path: '/app/performance', ativo: currentPath === '/app/performance', Icone: Trophy
     },
-    ...(isGestor && podeVerValores(user.perfil) ? [{
+    // Terceiros oculto por enquanto (MOSTRAR_TERCEIROS em utils/perfis)
+    ...(MOSTRAR_TERCEIROS && isGestor && podeVerValores(user.perfil) ? [{
       id: 'terceiros', label: 'Terceiros', titulo: 'Gestão de Terceiros',
       path: '/app/terceiros', ativo: currentPath.includes('/app/terceiros'), Icone: Briefcase
     }] : []),
@@ -70,39 +71,70 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           .bottom-nav-fab { display: flex; }
         }
         .bn-item {
+          position: relative;
+          flex: 1;
+          height: 100%;
           display: flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 0;
-          height: 44px;
-          min-width: 44px;
-          padding: 0 10px;
-          border-radius: 22px;
           border: none;
           background: transparent;
           color: var(--text-muted);
           cursor: pointer;
-          transition: background-color 0.2s ease, color 0.2s ease, padding 0.2s ease;
+          padding: 0;
           -webkit-tap-highlight-color: transparent;
+          transition: color 0.2s ease;
         }
-        .bn-item svg { flex: none; transition: transform 0.2s ease; }
-        .bn-label {
-          max-width: 0;
+        /* Linha de luz no topo da barra (só no menu aberto) */
+        .bn-item::before {
+          content: '';
+          position: absolute;
+          top: -1px;
+          left: 50%;
+          width: 0;
+          height: 3px;
+          border-radius: 0 0 3px 3px;
+          background: var(--primary);
+          box-shadow: 0 0 12px 1px rgba(240, 90, 34, 0.75);
+          transform: translateX(-50%);
+          transition: width 0.25s ease;
+        }
+        /* Brilho suave atrás do ícone */
+        .bn-item::after {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 50%;
+          width: 56px;
+          height: 46px;
+          transform: translateX(-50%);
+          background: radial-gradient(ellipse at 50% 0%, rgba(240, 90, 34, 0.28), rgba(240, 90, 34, 0) 70%);
           opacity: 0;
-          overflow: hidden;
-          white-space: nowrap;
-          font-size: 12.5px;
-          font-weight: 700;
-          letter-spacing: 0.1px;
-          transition: max-width 0.25s ease, opacity 0.2s ease, margin-left 0.2s ease;
+          pointer-events: none;
+          transition: opacity 0.25s ease;
         }
-        /* Passou o cursor (ou segurou o dedo): aparece o nome do menu */
-        .bn-item:hover, .bn-item:focus-visible { color: var(--text-main); background: rgba(255, 255, 255, 0.06); outline: none; }
-        .bn-item:hover .bn-label, .bn-item:focus-visible .bn-label { max-width: 90px; opacity: 1; margin-left: 7px; }
-        /* Menu aberto: maior e destacado, com o nome sempre visível */
-        .bn-item.ativo { color: var(--primary); background: rgba(240, 90, 34, 0.16); padding: 0 14px; }
-        .bn-item.ativo svg { transform: scale(1.12); }
-        .bn-item.ativo .bn-label { max-width: 90px; opacity: 1; margin-left: 8px; }
+        .bn-item svg { flex: none; transition: transform 0.25s ease; }
+        .bn-label {
+          height: 14px;
+          margin-top: 3px;
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0.2px;
+          white-space: nowrap;
+          opacity: 0;
+          transform: translateY(4px);
+          transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        /* Passou o cursor: aparece o nome */
+        .bn-item:hover, .bn-item:focus-visible { color: var(--text-main); outline: none; }
+        .bn-item:hover .bn-label, .bn-item:focus-visible .bn-label { opacity: 0.85; transform: translateY(0); }
+        /* Menu aberto: ícone sobe, fica laranja, com a linha de luz e o nome embaixo */
+        .bn-item.ativo { color: var(--primary); }
+        .bn-item.ativo::before { width: 28px; }
+        .bn-item.ativo::after { opacity: 1; }
+        .bn-item.ativo svg { transform: translateY(-1px) scale(1.15); filter: drop-shadow(0 2px 6px rgba(240, 90, 34, 0.5)); }
+        .bn-item.ativo .bn-label { opacity: 1; transform: translateY(0); }
         .bottom-nav-fab:active { transform: scale(0.93); }
       `}</style>
 
@@ -119,7 +151,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           justifyContent: 'space-around',
           alignItems: 'center',
           zIndex: 100,
-          padding: '0 6px',
+          padding: '0 4px',
           boxShadow: '0 -4px 16px rgba(0,0,0,0.35)'
         }}
       >
