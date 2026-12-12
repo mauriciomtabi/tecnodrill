@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import './styles/index.css';
 
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AvisoAtualizacao } from './components/AvisoAtualizacao';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -12,6 +13,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <App />
       </AuthProvider>
+      <AvisoAtualizacao />
     </ErrorBoundary>
   </React.StrictMode>,
 );
