@@ -6,6 +6,9 @@ import type { PerfilUsuario } from '../types';
  * mas SEM ver valores (R$, retorno, custos, preços por metro).
  */
 
+/** Página Gestão Executiva de Terceiros: oculta dos menus. Para voltar a mostrar, troque para true. */
+export const MOSTRAR_TERCEIROS = false;
+
 /** Perfil com acesso de gestão (vê todas as obras e registros). */
 export function isPerfilGestao(perfil?: PerfilUsuario | string | null): boolean {
   return perfil === 'ADMIN' || perfil === 'GESTOR' || perfil === 'GESTOR_OPERACAO';
