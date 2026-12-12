@@ -1429,6 +1429,38 @@ export class ApiService {
     return (data || []).map((b: any) => this.mapRawBarra(b, false));
   }
 
+  /**
+   * Carrega em lote (poucas consultas) todos os furos e registros visíveis ao usuário, sem fotos.
+   * Usado pelas telas analíticas (Produção, Metas), que antes faziam uma consulta por furo, em fila.
+   * Retorna null quando não for possível (offline ou erro), para a tela usar o caminho antigo.
+   */
+  public static async getFurosEBarrasAnalitico(): Promise<{ furos: Furo[]; barras: Barra[] } | null> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+    const PAGE = 1000;
+    const fetchAll = async (table: string, columns: string, order: string) => {
+      const rows: any[] = [];
+      for (let from = 0; from < 50000; from += PAGE) {
+        const { data, error } = await supabase.from(table).select(columns).order(order, { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE - 1);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < PAGE) break;
+      }
+      return rows;
+    };
+    try {
+      const [rawFuros, rawBarras] = await Promise.all([
+        fetchAll('tecnodrill_furos', 'id, servico_id, data_furo, status', 'criado_em'),
+        fetchAll('tecnodrill_barras', 'id, furo_id, numero_barra, tipo_registro, metros, metros_acumulados, diametro, numero_os, tem_caixa, angulo_pitch, profundidade_cm, distancia_pista_cm, latitude, longitude, endereco, observacao, horario_registro, registrado_por', 'numero_barra')
+      ]);
+      const furos = rawFuros.map((f: any) => ({ id: f.id, servico_id: f.servico_id, data_furo: f.data_furo, status: f.status || 'EM_EXECUCAO', barras: [] } as unknown as Furo));
+      const barras = rawBarras.map((b: any) => this.mapRawBarra(b, false));
+      return { furos, barras };
+    } catch (err) {
+      console.warn('[getFurosEBarrasAnalitico] falhou, usando carregamento por furo:', err);
+      return null;
+    }
+  }
+
   public static async getBarras(furoId: string): Promise<Barra[]> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const cached = await OfflineDatabase.getCachedBarras(furoId);
