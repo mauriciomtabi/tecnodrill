@@ -21,6 +21,8 @@ export interface ServicoMetaTag {
   custo_outros_diario?: number;
   navegadores?: Array<{ id: string; nome: string }>;
   operadores?: Array<{ id: string; nome: string }>;
+  /** Usuários do perfil Projetos com acesso (somente visualização) */
+  projetos?: Array<{ id: string; nome: string }>;
   tabela_diametros?: TabelaDiametroItem[];
   /** Nome do gestor responsável (vistoria) */
   gestor_nome?: string;
@@ -743,6 +745,7 @@ export class ApiService {
         operador_id: opId || s.operador_id,
         operador_nome: opNome || s.operador_nome,
         operadores: opList.length > 0 ? opList : (opId && opNome ? [{ id: opId, nome: opNome }] : []),
+        projetos: Array.isArray(meta.projetos) ? meta.projetos : [],
         status: s.status,
         cenario_financeiro: s.cenario_financeiro,
         valor_metro: Number(s.valor_metro) || 0,
@@ -859,6 +862,7 @@ export class ApiService {
       operador_id: opId,
       operador_nome: (meta.operadores && meta.operadores.length > 0) ? meta.operadores.map(o => o.nome).join(' / ') : opNome,
       operadores: meta.operadores || (opId && opNome ? [{ id: opId, nome: opNome }] : []),
+      projetos: Array.isArray(meta.projetos) ? meta.projetos : [],
       status: s.status,
       cenario_financeiro: s.cenario_financeiro,
       valor_metro: Number(s.valor_metro) || 0,
@@ -1048,6 +1052,7 @@ export class ApiService {
       custo_outros_diario: data.custo_outros_diario !== undefined ? Number(data.custo_outros_diario) : (existingMeta.custo_outros_diario || 0),
       navegadores: data.navegadores !== undefined ? data.navegadores : (existingMeta.navegadores || []),
       operadores: data.operadores !== undefined ? data.operadores : (existingMeta.operadores || []),
+      projetos: data.projetos !== undefined ? data.projetos : (existingMeta.projetos || []),
       tabela_diametros: data.tabela_diametros !== undefined ? data.tabela_diametros : existingMeta.tabela_diametros,
       gestor_nome: data.gestor_nome !== undefined ? (data.gestor_nome || undefined) : existingMeta.gestor_nome
     };
@@ -1086,7 +1091,8 @@ export class ApiService {
           operador_id: data.operador_id !== undefined ? data.operador_id : updated.operador_id,
           operador_nome: data.operador_nome !== undefined ? data.operador_nome : updated.operador_nome,
           tabela_diametros: metaToSave.tabela_diametros,
-          operadores: metaToSave.operadores || []
+          operadores: metaToSave.operadores || [],
+          projetos: metaToSave.projetos || []
         };
       } else if (error) {
         console.error('[Supabase updateServico error]:', error);
@@ -1251,6 +1257,21 @@ export class ApiService {
       operador_id: currentOps.length > 0 ? currentOps[0].id : null,
       operador_nome: opNomeFormatted || null
     });
+  }
+
+  /**
+   * Libera ou retira o acesso de um usuário do perfil Projetos a esta obra (somente visualização).
+   */
+  public static async setAcessoProjetos(
+    servicoId: string,
+    usuario: { id: string; nome: string },
+    liberar: boolean
+  ): Promise<Servico> {
+    const s = await this.getServico(servicoId);
+    const atual = (s.projetos || []).filter(p => p && p.id);
+    const semEle = atual.filter(p => p.id !== usuario.id);
+    const novaLista = liberar ? [...semEle, { id: usuario.id, nome: usuario.nome.trim() }] : semEle;
+    return await this.updateServico(servicoId, { projetos: novaLista });
   }
 
   public static async deleteServico(id: string): Promise<{ success: boolean }> {
