@@ -1,7 +1,7 @@
 import { isPerfilGestao, podeVerValores, isPerfilProjetos, veTodosRegistros } from '../utils/perfis';
 import { baixarKmzObra } from '../utils/kmzExporter';
 import { canReadRegistro } from '../services/registroAccess';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Servico, Furo, Barra, Veiculo } from '../types';
 import { ApiService, sanitizeLocalidade, parseBarraObservacao, calcularValorMetroBarra } from '../services/api';
@@ -36,6 +36,7 @@ import {
   Loader2,
   Calendar,
   ArrowRightCircle,
+  MoreHorizontal,
   ChevronDown
 } from 'lucide-react';
 import { exportarRelatorioFotograficoExcel } from '../utils/relatorioFotograficoExcel';
@@ -227,6 +228,18 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const isProjetos = isPerfilProjetos(user?.perfil);
   const visaoCompleta = veTodosRegistros(user?.perfil);
   const [gerandoKmz, setGerandoKmz] = useState(false);
+  // Menu "Mais" com as ações secundárias do serviço (igual ao app da JLE)
+  const [menuAcoesAberto, setMenuAcoesAberto] = useState(false);
+  const menuAcoesRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuAcoesAberto) return;
+    const fechar = (e: MouseEvent | TouchEvent) => {
+      if (menuAcoesRef.current && !menuAcoesRef.current.contains(e.target as Node)) setMenuAcoesAberto(false);
+    };
+    document.addEventListener('mousedown', fechar);
+    document.addEventListener('touchstart', fechar);
+    return () => { document.removeEventListener('mousedown', fechar); document.removeEventListener('touchstart', fechar); };
+  }, [menuAcoesAberto]);
   // Gestor Operação: acesso de gestão, mas sem valores (R$)
   const verValores = podeVerValores(user?.perfil);
   const [showConverterModal, setShowConverterModal] = useState(false);
@@ -708,9 +721,26 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
               >
                 OS: {servico.id}
               </span>
+              {servico.categoria === 'VISTORIA' && (
+                <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 8px', borderRadius: '4px', backgroundColor: 'rgba(93, 173, 226, 0.15)', color: '#5DADE2', textTransform: 'uppercase' }}>
+                  Vistoria
+                </span>
+              )}
+              {isGestor && servico.categoria !== 'VISTORIA' && percentualConcluido >= 100 && servico.status !== 'CONCLUIDO' && (
+                <button
+                  type="button"
+                  onClick={handleConcluirServico}
+                  title={`Os ${metrosTotalPrevisto} m previstos foram executados. Revise os registros e toque para marcar como concluída.`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '10.5px', fontWeight: 800, padding: '3px 9px', borderRadius: 999, border: '1px solid rgba(46, 204, 113, 0.5)', backgroundColor: 'rgba(46, 204, 113, 0.12)', color: '#2ECC71', cursor: 'pointer' }}
+                >
+                  <CheckCircle2 size={12} />
+                  100% executado · Concluir
+                </button>
+              )}
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 6px 0' }}>
               {servico.cliente} • {sanitizeLocalidade(servico.local, servico.cidade, servico.uf)}
+              {servico.categoria === 'VISTORIA' && servico.gestor_nome && <> • Gestor: <strong style={{ color: 'var(--text-main)', fontWeight: 600 }}>{servico.gestor_nome}</strong></>}
             </p>
             
             {/* Lista Completa da Equipe (no celular fica recolhida) */}
@@ -900,111 +930,70 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </div>
         </div>
 
-        {/* Action Buttons Right */}
+        {/* Ações: Novo Registro à vista; o resto no menu "Mais" */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {isGestor && (
-            <>
-              {/* Vistoria: converter em obra (preenche metas e valores) */}
-              {servico.categoria === 'VISTORIA' && verValores && (
+          {(() => {
+            const itens: Array<{ chave: string; icone: React.ReactNode; titulo: string; sub: string; acao: () => void; perigo?: boolean; carregando?: boolean }> = [];
+            if (isGestor && servico.categoria === 'VISTORIA' && verValores) {
+              itens.push({ chave: 'converter', icone: <ArrowRightCircle size={16} color="var(--primary)" />, titulo: 'Converter em Obra', sub: 'Definir metas e valores', acao: () => setShowConverterModal(true) });
+            }
+            if (isGestor && servico.categoria !== 'VISTORIA' && percentualConcluido >= 100 && servico.status !== 'CONCLUIDO') {
+              itens.push({ chave: 'concluir', icone: <CheckCircle2 size={16} color="#2ECC71" />, titulo: 'Marcar como concluída', sub: `${metrosTotalPrevisto} m previstos executados`, acao: handleConcluirServico });
+            }
+            if (isGestor) {
+              itens.push({ chave: 'editar', icone: <Edit size={16} color="var(--primary)" />, titulo: 'Editar serviço', sub: 'Dados, equipe e metas', acao: () => setShowEditModal(true) });
+            }
+            if (!isMobile) {
+              itens.push({ chave: 'relatorio', icone: gerandoRelatorioFoto ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} color="#2ECC71" />, titulo: gerandoRelatorioFoto ? 'Gerando relatório...' : 'Relatório fotográfico', sub: 'Baixar planilha Excel com as fotos', acao: handleExportarRelatorioFotografico, carregando: gerandoRelatorioFoto });
+            }
+            if (isGestor) {
+              itens.push({ chave: 'excluir', icone: <Trash2 size={16} color="#E74C3C" />, titulo: 'Excluir serviço', sub: 'Apaga o serviço e os registros', acao: () => setConfirmDeleteServicoOpen(true), perigo: true });
+            }
+            if (itens.length === 0) return null;
+            return (
+              <div ref={menuAcoesRef} style={{ position: 'relative' }}>
                 <button
-                  onClick={() => setShowConverterModal(true)}
-                  className="header-action-btn"
-                  style={{
-                    padding: '8px 14px',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
+                  type="button"
+                  onClick={() => setMenuAcoesAberto(v => !v)}
+                  aria-expanded={menuAcoesAberto}
+                  title="Mais ações do serviço"
+                  className="btn-secondary"
+                  style={{ padding: '8px 13px', fontSize: '12.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: menuAcoesAberto ? 'rgba(255,255,255,0.1)' : undefined }}
                 >
-                  <ArrowRightCircle size={14} />
-                  <span>Converter em Obra</span>
+                  <MoreHorizontal size={16} />
+                  <span>Mais</span>
+                  <ChevronDown size={14} style={{ opacity: 0.7, transition: 'transform 0.15s ease', transform: menuAcoesAberto ? 'rotate(180deg)' : 'none' }} />
                 </button>
-              )}
-
-              {/* Botão Editar Serviço */}
-              <button
-                onClick={() => setShowEditModal(true)}
-                className="btn-secondary"
-                style={{
-                  padding: '8px 14px',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                <Edit size={14} style={{ color: 'var(--primary)' }} />
-                <span>Editar</span>
-              </button>
-
-              {/* Botão Excluir Serviço */}
-              <button
-                onClick={() => setConfirmDeleteServicoOpen(true)}
-                style={{
-                  backgroundColor: 'rgba(231, 76, 60, 0.15)',
-                  color: 'var(--danger)',
-                  border: '1px solid var(--danger)',
-                  padding: '8px 13px',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer'
-                }}
-              >
-                <Trash2 size={14} />
-                <span>Excluir</span>
-              </button>
-            </>
-          )}
-
-          {/* Botão Relatório Fotográfico em Excel (só no computador) */}
-          {!isMobile && (
-          <button
-            type="button"
-            onClick={handleExportarRelatorioFotografico}
-            disabled={gerandoRelatorioFoto}
-            className="btn-secondary"
-            style={{
-              padding: '8px 14px',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'rgba(240, 90, 34, 0.12)',
-              border: '1px solid rgba(240, 90, 34, 0.4)',
-              color: 'var(--primary)',
-              cursor: gerandoRelatorioFoto ? 'wait' : 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-            title="Gerar e baixar Relatório Fotográfico Oficial em Excel (.xlsx)"
-            onMouseEnter={(e) => {
-              if (!gerandoRelatorioFoto) {
-                e.currentTarget.style.backgroundColor = 'var(--primary)';
-                e.currentTarget.style.color = '#FFFFFF';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!gerandoRelatorioFoto) {
-                e.currentTarget.style.backgroundColor = 'rgba(240, 90, 34, 0.12)';
-                e.currentTarget.style.color = 'var(--primary)';
-              }
-            }}
-          >
-            {gerandoRelatorioFoto ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <FileSpreadsheet size={15} />
-            )}
-            <span>{gerandoRelatorioFoto ? 'Gerando...' : 'Relatório Fotográfico (.xlsx)'}</span>
-          </button>
-          )}
+                {menuAcoesAberto && (
+                  <div
+                    role="menu"
+                    style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, minWidth: 250, backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: 10, boxShadow: '0 12px 28px rgba(0,0,0,0.5)', padding: 6, zIndex: 300, display: 'flex', flexDirection: 'column', gap: 2 }}
+                  >
+                    {itens.map((it) => (
+                      <React.Fragment key={it.chave}>
+                        {it.perigo && <div style={{ height: 1, backgroundColor: '#334155', margin: '4px 6px' }} />}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={it.carregando}
+                          onClick={() => { setMenuAcoesAberto(false); it.acao(); }}
+                          style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '9px 10px', borderRadius: 7, border: 'none', backgroundColor: 'transparent', color: it.perigo ? '#F87171' : '#F1F5F9', cursor: it.carregando ? 'wait' : 'pointer', textAlign: 'left' }}
+                          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = it.perigo ? 'rgba(231, 76, 60, 0.12)' : 'rgba(255,255,255,0.08)'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                        >
+                          <span style={{ flexShrink: 0, display: 'inline-flex' }}>{it.icone}</span>
+                          <span style={{ display: 'flex', flexDirection: 'column' }}>
+                            <span style={{ fontSize: 13, fontWeight: 700 }}>{it.titulo}</span>
+                            <span style={{ fontSize: 11, color: '#94A3B8' }}>{it.sub}</span>
+                          </span>
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Botão Novo Registro (Projetos só visualiza) */}
           {!isProjetos && (
@@ -1064,57 +1053,6 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
               })}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* 2. ALERT BANNER (REVISÃO PENDENTE / CONCLUÍDO - APENAS GESTOR) */}
-      {isGestor && percentualConcluido >= 100 && servico.status !== 'CONCLUIDO' && (
-        <div 
-          style={{
-            backgroundColor: 'rgba(240, 90, 34, 0.08)',
-            border: '1px solid var(--primary)',
-            borderRadius: 'var(--radius-md)',
-            padding: '14px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: 'rgba(240, 90, 34, 0.15)', color: 'var(--primary)' }}>
-              <AlertTriangle size={18} />
-            </div>
-            <div>
-              <strong style={{ fontSize: '13px', color: 'var(--text-main)' }}>
-                Serviço 100% Concluído - Revisão Pendente
-              </strong>
-              <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: 0 }}>
-                Todos os {metrosTotalPrevisto} metros previstos foram executados. Avalie os registros antes de concluir.
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleConcluirServico}
-            style={{
-              backgroundColor: 'var(--success)',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '8px 16px',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '12px',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer'
-            }}
-          >
-            <CheckCircle2 size={15} />
-            <span>Alterar para Concluída</span>
-          </button>
         </div>
       )}
 
@@ -1225,37 +1163,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
       )}
 
       {(!isMobile || indicadoresAbertos || servico.categoria === 'VISTORIA') && (<>
-      {servico.categoria === 'VISTORIA' ? (
-        <div
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-color)',
-            borderLeft: '4px solid var(--primary)',
-            borderRadius: 'var(--radius-md)',
-            padding: '16px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '16px',
-            flexWrap: 'wrap'
-          }}
-        >
-          <div>
-            <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Vistoria
-            </span>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-main)' }}>
-              Somente registros fotográficos, sem metragem nem valores.
-              {servico.gestor_nome && <> Gestor responsável: <strong>{servico.gestor_nome}</strong>.</>}
-              {isGestor && verValores && ' Quando aprovar, use "Converter em Obra" para definir metas e valores.'}
-            </p>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <strong style={{ fontSize: '26px', fontWeight: 800, color: 'var(--text-main)' }}>{barras.length}</strong>
-            <span style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)' }}>registros fotográficos</span>
-          </div>
-        </div>
-      ) : (
+      {servico.categoria === 'VISTORIA' ? null : (
       <div 
         style={{
           display: 'grid',
