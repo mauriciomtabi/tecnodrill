@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { dataBR } from './dataLocal';
 import { Servico, Barra } from '../types';
 import { parseBarraObservacao, calcularValorMetroBarra } from '../services/api';
 import { TECNODRILL_LOGO_BASE64 } from './tecnodrillLogoBase64';
@@ -109,7 +110,9 @@ export function extrairDataBarra(b: Barra, meta?: any): {
 
   for (const candidate of dateCandidates) {
     if (!candidate) continue;
-    const str = String(candidate).trim();
+    const bruto = String(candidate).trim();
+    // Data com horário (ISO): converte para o dia em Brasília antes de ler (evita pular para o dia seguinte após 21h)
+    const str = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(bruto) ? dataBR(bruto) : bruto;
 
     // 1. Formato estrito YYYY-MM-DD ou YYYY-MM-DDTHH:mm:ss
     const ymdMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
