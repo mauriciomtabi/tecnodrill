@@ -1,4 +1,4 @@
-import { isPerfilGestao, podeVerValores, MOSTRAR_TERCEIROS } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, isPerfilProjetos, MOSTRAR_TERCEIROS } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -29,9 +29,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   if (!user) return null;
   const isGestor = isPerfilGestao(user.perfil);
+  // Projetos: só a lista de serviços liberados, sem câmera
+  const isProjetos = isPerfilProjetos(user.perfil);
 
   // Itens do menu (texto curto para caber no celular)
-  const itens: Array<{ id: string; label: string; titulo: string; path: string; ativo: boolean; Icone: React.ElementType }> = [
+  const todosItens: Array<{ id: string; label: string; titulo: string; path: string; ativo: boolean; Icone: React.ElementType }> = [
     {
       id: 'obras', label: 'Serviços', titulo: 'Serviços',
       path: isGestor ? '/app/obras' : '/tecnico/obras',
@@ -60,6 +62,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       path: '/app/usuarios', ativo: currentPath.includes('/app/usuarios'), Icone: Users
     }] : [])
   ];
+  const itens = isProjetos ? todosItens.filter(i => i.id === 'obras') : todosItens;
 
   return (
     <>
@@ -170,7 +173,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         ))}
       </nav>
 
-      {/* BOTÃO FLUTUANTE: NOVO REGISTRO FOTOGRÁFICO (canto inferior direito, acima do menu) */}
+      {/* BOTÃO FLUTUANTE: NOVO REGISTRO FOTOGRÁFICO (canto inferior direito, acima do menu). Projetos não registra. */}
+      {!isProjetos && (
       <button
         className="bottom-nav-fab"
         onClick={() => {
@@ -203,6 +207,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       >
         <Camera size={26} strokeWidth={2.2} />
       </button>
+      )}
     </>
   );
 };
