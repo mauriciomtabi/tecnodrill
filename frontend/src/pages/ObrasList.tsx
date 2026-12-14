@@ -1,4 +1,5 @@
 import { isPerfilGestao, podeVerValores, veTodosRegistros } from '../utils/perfis';
+import { mesBR } from '../utils/dataLocal';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { Servico, Furo, Barra } from '../types';
@@ -72,7 +73,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
 
               if (isMine) {
                 // Filtro a partir de Setembro de 2026 (meses anteriores ficam ocultos para técnicos)
-                const mesRef = meta.mes_referencia || meta.data_referencia?.slice(0, 7) || b.horario_registro?.slice(0, 7);
+                const mesRef = meta.mes_referencia || meta.data_referencia?.slice(0, 7) || (b.horario_registro ? mesBR(b.horario_registro) : undefined);
                 if (mesRef && mesRef < '2026-09') {
                   continue;
                 }
