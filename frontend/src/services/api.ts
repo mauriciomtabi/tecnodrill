@@ -390,21 +390,32 @@ export class ApiService {
       throw new Error('Informe o usuário/e-mail e a senha.');
     }
 
-    // 1. Buscar usuário pelo username ou email na tabela pública
-    const escaped = cleanId.replace(/[\%_]/g, '\\$&');
-    let { data: profile, error: searchError } = await supabase
-      .from('tecnodrill_usuarios')
-      .select(this.userFields)
-      .ilike('username', escaped)
-      .maybeSingle();
-
-    if (!profile && cleanId.includes('@')) {
-      const { data: emailProfile } = await supabase
+    // 1. Localizar o usuário pelo username ou e-mail.
+    // Primeiro pela função segura do banco (não expõe a tabela de usuários antes do login);
+    // se ela ainda não existir, usa a consulta antiga.
+    let profile: any = null;
+    let searchError: any = null;
+    const { data: lookup, error: lookupError } = await supabase.rpc('tecnodrill_login_lookup', { p_identifier: cleanId });
+    if (!lookupError) {
+      const row = Array.isArray(lookup) ? lookup[0] : lookup;
+      profile = row ? { id: row.id, ativo: row.ativo, email: row.email || null } : null;
+    } else {
+      const escaped = cleanId.replace(/[\%_]/g, '\\$&');
+      const r1 = await supabase
         .from('tecnodrill_usuarios')
         .select(this.userFields)
-        .ilike('email', escaped)
+        .ilike('username', escaped)
         .maybeSingle();
-      profile = emailProfile;
+      profile = r1.data;
+      searchError = r1.error;
+      if (!profile && cleanId.includes('@')) {
+        const { data: emailProfile } = await supabase
+          .from('tecnodrill_usuarios')
+          .select(this.userFields)
+          .ilike('email', escaped)
+          .maybeSingle();
+        profile = emailProfile;
+      }
     }
 
     if (searchError || !profile) {
@@ -445,8 +456,15 @@ export class ApiService {
       throw new Error('Usuário ou senha inválidos.');
     }
 
-    this.setAuth(authData.session.access_token, profile as Usuario);
-    return { token: authData.session.access_token, usuario: profile as Usuario };
+    // Com a sessão aberta, carrega o perfil completo do próprio usuário
+    const { data: perfilCompleto } = await supabase.from('tecnodrill_usuarios').select(this.userFields).eq('id', profile.id).maybeSingle();
+    const usuarioFinal = (perfilCompleto || profile) as Usuario;
+    if (perfilCompleto && !perfilCompleto.ativo) {
+      await supabase.auth.signOut();
+      throw new Error('Este usuário está inativo no sistema TecnoDrill.');
+    }
+    this.setAuth(authData.session.access_token, usuarioFinal);
+    return { token: authData.session.access_token, usuario: usuarioFinal };
   }
 
   public static async trocarSenhaPrimeiroAcesso(usuarioId: string, novaSenha: string): Promise<Usuario> {
