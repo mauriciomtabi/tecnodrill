@@ -298,6 +298,13 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   });
 
   const getPerfilBadge = (perfil: PerfilUsuario) => {
+    if (perfil === 'PROJETOS') {
+      return (
+        <span title="Só visualiza as obras liberadas para ele, sem valores" style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(155, 89, 182, 0.15)', color: '#C39BD3', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+          📐 PROJETOS
+        </span>
+      );
+    }
     if (perfil === 'GESTOR_OPERACAO') {
       return (
         <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(243, 156, 18, 0.15)', color: '#F39C12', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
@@ -333,6 +340,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   const countGestores = usuarios.filter(u => u.perfil === 'GESTOR' || u.perfil === 'ADMIN').length;
   const countGestoresOperacao = usuarios.filter(u => u.perfil === 'GESTOR_OPERACAO').length;
   const countNavegadores = usuarios.filter(u => u.perfil === 'NAVEGADOR').length;
+  const countProjetos = usuarios.filter(u => u.perfil === 'PROJETOS').length;
   const countOperadores = usuarios.filter(u => u.perfil === 'OPERADOR').length;
 
   return (
@@ -382,6 +390,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
             { id: 'TODOS', label: `Todos (${usuarios.length})` },
             { id: 'GESTOR', label: `Gestores (${countGestores})` },
             { id: 'GESTOR_OPERACAO', label: `Gestores Operação (${countGestoresOperacao})` },
+            ...(countProjetos > 0 ? [{ id: 'PROJETOS', label: `Projetos (${countProjetos})` }] : []),
             { id: 'NAVEGADOR', label: `Navegadores (${countNavegadores})` },
             { id: 'OPERADOR', label: `Operadores (${countOperadores})` }
           ].map((p) => (
@@ -700,6 +709,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                   >
                     {podeVerValores(user?.perfil) && <option value="GESTOR">Gestor</option>}
                     <option value="GESTOR_OPERACAO">Gestor Operação</option>
+                    <option value="PROJETOS">Projetos (só obras liberadas)</option>
                     <option value="NAVEGADOR">Navegador</option>
                     <option value="OPERADOR">Operador</option>
                   </select>
