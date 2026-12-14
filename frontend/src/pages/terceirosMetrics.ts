@@ -1,7 +1,9 @@
 import type { Barra, Furo, TerceiroLancamento } from '../types';
+import { dataBR } from '../utils/dataLocal';
 
 export function mesDaProducao(barra: Barra): string {
-  return barra.mes_referencia || (barra.data_referencia || barra.data_registro || barra.horario_registro || '').slice(0, 7);
+  const ref = barra.data_referencia || barra.data_registro || barra.horario_registro || '';
+  return barra.mes_referencia || (ref ? dataBR(ref).slice(0, 7) : '');
 }
 
 export async function carregarProducao(api: {
