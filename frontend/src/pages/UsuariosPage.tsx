@@ -709,7 +709,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                   >
                     {podeVerValores(user?.perfil) && <option value="GESTOR">Gestor</option>}
                     <option value="GESTOR_OPERACAO">Gestor Operação</option>
-                    <option value="PROJETOS">Projetos (só obras liberadas)</option>
+                    <option value="PROJETOS">Projetos</option>
                     <option value="NAVEGADOR">Navegador</option>
                     <option value="OPERADOR">Operador</option>
                   </select>
