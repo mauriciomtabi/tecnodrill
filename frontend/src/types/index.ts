@@ -1,4 +1,4 @@
-export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'GESTOR_OPERACAO' | 'NAVEGADOR' | 'OPERADOR';
+export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'GESTOR_OPERACAO' | 'PROJETOS' | 'NAVEGADOR' | 'OPERADOR';
 
 export interface Usuario {
   id: string;
@@ -47,6 +47,8 @@ export interface Servico {
   navegador_id?: string | null;
   navegador_nome?: string | null;
   navegadores?: Array<{ id: string; nome: string }>;
+  /** Usuários do perfil Projetos com acesso (somente visualização) a esta obra */
+  projetos?: Array<{ id: string; nome: string }>;
   operador_id?: string | null;
   operador_nome?: string | null;
   operadores?: Array<{ id: string; nome: string }>;
