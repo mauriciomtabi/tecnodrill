@@ -371,7 +371,9 @@ export const App: React.FC = () => {
   }
 
   const renderActivePage = () => {
-    switch (currentPath) {
+    // Perfil Projetos só acessa a lista de serviços e o detalhe das obras liberadas
+    const rotaPermitida = user.perfil !== 'PROJETOS' || currentPath === '/app/obras' || currentPath === '/tecnico/obras' || currentPath === '/app/obras/detalhe';
+    switch (rotaPermitida ? currentPath : '/app/obras') {
       case '/app/obras':
       case '/tecnico/obras':
         return (
