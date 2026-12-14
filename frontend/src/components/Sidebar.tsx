@@ -1,4 +1,4 @@
-import { isPerfilGestao, podeVerValores, labelPerfil, MOSTRAR_TERCEIROS } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, isPerfilProjetos, labelPerfil, MOSTRAR_TERCEIROS } from '../utils/perfis';
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -32,7 +32,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, colla
   if (!user) return null;
   const isGestor = isPerfilGestao(user.perfil);
 
-  const menuItems = isGestor
+  const menuItems = isPerfilProjetos(user.perfil)
+    ? [{ path: '/app/obras', label: 'Serviços', icon: HardHat }]
+    : isGestor
     ? [
         { path: '/app/obras', label: 'Serviços', icon: HardHat },
         { path: '/app/produtividade', label: 'Produtividade', icon: TrendingUp },
