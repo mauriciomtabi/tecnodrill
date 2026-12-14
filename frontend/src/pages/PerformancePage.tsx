@@ -1,4 +1,5 @@
 import { isPerfilGestao } from '../utils/perfis';
+import { dataBR, hojeBR, mesBR } from '../utils/dataLocal';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -96,7 +97,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
         const isMine = canReadRegistro(user, b);
         if (!isMine) return false;
 
-        const mesRef = b.mes_referencia || meta.mes_referencia || b.data_referencia?.slice(0, 7) || meta.data_referencia?.slice(0, 7) || b.horario_registro?.slice(0, 7);
+        const mesRef = b.mes_referencia || meta.mes_referencia || b.data_referencia?.slice(0, 7) || meta.data_referencia?.slice(0, 7) || (b.horario_registro ? mesBR(b.horario_registro) : undefined);
         if (mesRef && mesRef < '2026-09') return false;
 
         return true;
@@ -112,10 +113,10 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({ setHeaderInfo 
   const totalCanalizacao = totalRegistros - totalCaixas;
 
   // Filtrar produção de Hoje
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = hojeBR();
   const barrasHoje = barrasValidas.filter(b => {
-    const d = b.created_at || b.data_registro || b.horario_registro;
-    return d && d.startsWith(todayStr);
+    const d = b.data_registro || b.created_at || b.horario_registro;
+    return d && dataBR(d) === todayStr;
   });
   const metrosHoje = barrasHoje.reduce((acc, b) => {
     if (b.tipo_registro === 'CAIXA' || (b.tem_caixa && !b.diametro)) return acc;
