@@ -1,4 +1,5 @@
 import { isPerfilGestao, podeVerValores } from '../utils/perfis';
+import { dataBR, hojeBR, mesBR } from '../utils/dataLocal';
 import { summarizeDiameterRevenue } from './produtividadeDiameters';
 import { summarizeAuthorRevenue } from './produtividadeAuthors';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -188,7 +189,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
         const isMine = canReadRegistro(user, b);
         if (!isMine) return false;
         const { meta } = parseBarraObservacao(b.observacao);
-        const mesRef = b.mes_referencia || meta.mes_referencia || b.data_referencia?.slice(0, 7) || meta.data_referencia?.slice(0, 7) || b.horario_registro?.slice(0, 7);
+        const mesRef = b.mes_referencia || meta.mes_referencia || b.data_referencia?.slice(0, 7) || meta.data_referencia?.slice(0, 7) || (b.horario_registro ? mesBR(b.horario_registro) : undefined);
         if (mesRef && mesRef < '2026-09') return false;
         return true;
       }
@@ -665,7 +666,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
 
   // Exportação para Excel (.xlsx) no padrão executivo BI JLE (segregada por perfil)
   const handleExportExcel = () => {
-    const dataHojeFormatada = new Date().toISOString().split('T')[0];
+    const dataHojeFormatada = hojeBR();
     const periodoLabel = dataInicio && dataFim ? `${dataInicio}_a_${dataFim}` : (dataInicio || dataFim || 'Geral');
 
     if (!isGestor) {
@@ -811,7 +812,7 @@ export const ProdutividadePage: React.FC<ProdutividadePageProps> = ({ setHeaderI
         }
       `}</style>
       {(() => {
-        const iso = (d: Date) => d.toISOString().split('T')[0];
+        const iso = (d: Date) => dataBR(d);
         const mesRange = (offset: number): [string, string] => {
           const d = new Date();
           d.setDate(1);
