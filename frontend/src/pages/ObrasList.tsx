@@ -1,4 +1,4 @@
-import { isPerfilGestao, podeVerValores } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, veTodosRegistros } from '../utils/perfis';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { Servico, Furo, Barra } from '../types';
@@ -43,6 +43,8 @@ export const ObrasList: React.FC<ObrasListProps> = ({
   const [activeTab, setActiveTab] = useState<'ATIVAS' | 'CONCLUIDAS'>('ATIVAS');
 
   const isGestor = isPerfilGestao(user?.perfil);
+  // Gestão e Projetos veem o progresso total da obra; técnicos veem só o que registraram
+  const visaoCompleta = veTodosRegistros(user?.perfil);
   const verValores = podeVerValores(user?.perfil);
 
   const fetchServicos = async () => {
@@ -57,7 +59,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
       setFuros(furosData);
 
       // Se for técnico (Navegador ou Operador), busca apenas os registros feitos pelo próprio técnico
-      if (!isGestor && user) {
+      if (!visaoCompleta && user) {
         try {
           const { data: bData } = await supabase
             .from('tecnodrill_barras')
@@ -107,7 +109,7 @@ export const ObrasList: React.FC<ObrasListProps> = ({
   }, [setHeaderInfo]);
 
   const renderProgressBar = (metrosExec: number, metrosTotal: number, servicoId?: string) => {
-    if (!isGestor) {
+    if (!visaoCompleta) {
       const userBarras = servicoId ? (minhasBarrasPorServico[servicoId] || []) : [];
       const meusMetros = userBarras.reduce((acc, b) => {
         const isCaixa = b.tipo_registro === 'CAIXA' || b.tem_caixa;
