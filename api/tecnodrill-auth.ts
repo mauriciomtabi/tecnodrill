@@ -73,7 +73,7 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({ error: 'Acesso restrito à gestão.' });
     }
     // Gestor Operação (sem acesso a valores) só gerencia perfis sem acesso a valores
-    const PERFIS_SEM_VALORES = ['GESTOR_OPERACAO', 'NAVEGADOR', 'OPERADOR'];
+    const PERFIS_SEM_VALORES = ['GESTOR_OPERACAO', 'PROJETOS', 'NAVEGADOR', 'OPERADOR'];
     const callerSemValores = caller.perfil === 'GESTOR_OPERACAO';
 
     if (!['create', 'update', 'delete'].includes(input.action)) {
@@ -109,7 +109,7 @@ export default async function handler(req: any, res: any) {
       if (typeof changes[field] === 'string') changes[field] = String(changes[field]).trim();
     }
     if (changes.email === '') changes.email = null;
-    if (changes.perfil && !['ADMIN', 'GESTOR', 'GESTOR_OPERACAO', 'OPERADOR', 'NAVEGADOR'].includes(String(changes.perfil))) {
+    if (changes.perfil && !['ADMIN', 'GESTOR', 'GESTOR_OPERACAO', 'PROJETOS', 'OPERADOR', 'NAVEGADOR'].includes(String(changes.perfil))) {
       return res.status(400).json({ error: 'Perfil inválido.' });
     }
     if (callerSemValores && changes.perfil && !PERFIS_SEM_VALORES.includes(String(changes.perfil))) {
