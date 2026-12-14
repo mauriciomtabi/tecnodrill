@@ -1,4 +1,5 @@
-import { isPerfilGestao, podeVerValores } from '../utils/perfis';
+import { isPerfilGestao, podeVerValores, isPerfilProjetos, veTodosRegistros } from '../utils/perfis';
+import { baixarKmzObra } from '../utils/kmzExporter';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -201,7 +202,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
 
   // Modal Adicionar Membro à Equipe
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
-  const [membroTipo, setMembroTipo] = useState<'NAVEGADOR' | 'OPERADOR'>('OPERADOR');
+  const [membroTipo, setMembroTipo] = useState<'NAVEGADOR' | 'OPERADOR' | 'PROJETOS'>('OPERADOR');
   const [membroUserId, setMembroUserId] = useState('');
   const [membroCustomNome, setMembroCustomNome] = useState('');
   const [todosUsuarios, setTodosUsuarios] = useState<Array<{ id: string; nome: string; perfil: string }>>([]);
@@ -210,7 +211,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   // Confirm Dialogs
   const [confirmDeleteServicoOpen, setConfirmDeleteServicoOpen] = useState(false);
   const [confirmDeleteBarraId, setConfirmDeleteBarraId] = useState<string | null>(null);
-  const [memberToRemove, setMemberToRemove] = useState<{ id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' } | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<{ id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' | 'PROJETOS' } | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
 
   // Meta Celebration
@@ -222,20 +223,31 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   }>({ metaMetros: 54, metrosAtingidos: 54, tipoMeta: 'DIARIA' });
 
   const isGestor = isPerfilGestao(user?.perfil);
+  // Projetos: só visualiza as obras liberadas para ele, vê todos os registros, sem valores e sem registrar
+  const isProjetos = isPerfilProjetos(user?.perfil);
+  const visaoCompleta = veTodosRegistros(user?.perfil);
+  const [gerandoKmz, setGerandoKmz] = useState(false);
   // Gestor Operação: acesso de gestão, mas sem valores (R$)
   const verValores = podeVerValores(user?.perfil);
   const [showConverterModal, setShowConverterModal] = useState(false);
 
   const currentNavegadores = getEquipeList(servico?.navegadores, servico?.navegador_nome || furo?.navegador_nome, furo?.navegador_id);
   const currentOperadores = getEquipeList(servico?.operadores, servico?.operador_nome || furo?.operador_nome, furo?.operador_id);
+  const currentProjetos = (servico?.projetos || []).filter(p => p && p.id && p.nome);
+  const totalEquipe = currentNavegadores.length + currentOperadores.length + currentProjetos.length;
+  const nomeFuncao = (perfil?: string) => perfil === 'NAVEGADOR' ? 'Navegador' : perfil === 'PROJETOS' ? 'Acesso de Projetos' : 'Operador';
 
   const handleConfirmRemoveMember = async () => {
     if (!memberToRemove || !servico) return;
     setRemovingMember(true);
     try {
-      const updated = await ApiService.removeEquipeMembro(servico.id, memberToRemove);
+      const updated = memberToRemove.perfil === 'PROJETOS'
+        ? await ApiService.setAcessoProjetos(servico.id, { id: memberToRemove.id || '', nome: memberToRemove.nome }, false)
+        : await ApiService.removeEquipeMembro(servico.id, memberToRemove as { id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' });
       setServico(updated);
-      showToast(`${memberToRemove.perfil === 'NAVEGADOR' ? 'Navegador' : 'Operador'} "${memberToRemove.nome}" removido da equipe com sucesso!`, 'info');
+      showToast(memberToRemove.perfil === 'PROJETOS'
+        ? `Acesso de "${memberToRemove.nome}" a esta obra foi retirado.`
+        : `${nomeFuncao(memberToRemove.perfil)} "${memberToRemove.nome}" removido da equipe com sucesso!`, 'info');
       setMemberToRemove(null);
       await fetchDados();
     } catch (err: any) {
@@ -268,6 +280,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         setFuro(furos[0]);
         const b = await ApiService.getBarras(furos[0].id);
         setBarras(b);
+      } else if (isProjetos) {
+        setFuro(null);
+        setBarras([]);
       } else {
         const novoFuro = await ApiService.createFuro({
           servico_id: servicoId,
@@ -302,19 +317,28 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         nomeFinal = u.nome;
       }
     }
+    if (membroTipo === 'PROJETOS' && !idFinal) {
+      showToast('Selecione o usuário de Projetos que vai ter acesso a esta obra.', 'error');
+      return;
+    }
     if (!nomeFinal) {
       showToast('Por favor, informe ou selecione o técnico.', 'error');
       return;
     }
     setSalvandoMembro(true);
     try {
-      await ApiService.addEquipeMembro(servico.id, {
-        id: idFinal || undefined,
-        nome: nomeFinal,
-        perfil: membroTipo,
-        cargo: membroTipo
-      });
-      showToast(`${membroTipo === 'NAVEGADOR' ? 'Navegador' : 'Operador'} adicionado à equipe com sucesso!`, 'success');
+      if (membroTipo === 'PROJETOS') {
+        await ApiService.setAcessoProjetos(servico.id, { id: idFinal, nome: nomeFinal }, true);
+        showToast(`Acesso liberado: ${nomeFinal} já pode ver esta obra.`, 'success');
+      } else {
+        await ApiService.addEquipeMembro(servico.id, {
+          id: idFinal || undefined,
+          nome: nomeFinal,
+          perfil: membroTipo,
+          cargo: membroTipo
+        });
+        showToast(`${membroTipo === 'NAVEGADOR' ? 'Navegador' : 'Operador'} adicionado à equipe com sucesso!`, 'success');
+      }
       setShowAddMemberModal(false);
       setMembroCustomNome('');
       setMembroUserId('');
@@ -501,7 +525,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   // Isolamento estrito de dados para Técnicos:
   // 1. Somente o que registrou no seu nome
   // 2. Apenas a partir de Setembro de 2026 (meses anteriores ficam ocultos para técnicos)
-  const barrasVisiveis = isGestor
+  const barrasVisiveis = visaoCompleta
     ? barras
     : barras.filter(b => {
         const isMine = canReadRegistro(user, b);
@@ -690,7 +714,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             </p>
             
             {/* Lista Completa da Equipe (no celular fica recolhida) */}
-            {isMobile && (isGestor || currentNavegadores.length + currentOperadores.length > 0) && (
+            {isMobile && (isGestor || totalEquipe > 0) && (
               <button
                 type="button"
                 onClick={() => setEquipeAberta(v => !v)}
@@ -698,7 +722,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-card)', color: 'var(--text-main)', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: equipeAberta ? 8 : 0 }}
               >
                 <Users size={13} color="var(--primary)" />
-                <span>Equipe ({currentNavegadores.length + currentOperadores.length})</span>
+                <span>Equipe ({totalEquipe})</span>
                 <ChevronDown size={14} style={{ color: 'var(--text-muted)', transition: 'transform 0.2s ease', transform: equipeAberta ? 'rotate(180deg)' : 'none' }} />
               </button>
             )}
@@ -803,6 +827,40 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                         e.currentTarget.style.color = 'rgba(255, 255, 255, 0.45)';
                         e.currentTarget.style.backgroundColor = 'transparent';
                       }}
+                    >
+                      <X size={12} strokeWidth={2.5} />
+                    </button>
+                  )}
+                </span>
+              ))}
+
+              {/* Acesso de Projetos (somente visualização) */}
+              {currentProjetos.map((pj) => (
+                <span
+                  key={`pj-${pj.id}`}
+                  title="Perfil Projetos: só visualiza esta obra, sem valores"
+                  style={{
+                    fontSize: '11px',
+                    padding: '3px 8px',
+                    borderRadius: '4px',
+                    backgroundColor: 'rgba(155, 89, 182, 0.14)',
+                    color: '#C39BD3',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <span>📐 Projetos: <strong style={{ color: 'var(--text-main)' }}>{pj.nome}</strong></span>
+                  {isGestor && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMemberToRemove({ id: pj.id, nome: pj.nome, perfil: 'PROJETOS' });
+                      }}
+                      title={`Retirar o acesso de ${pj.nome} a esta obra`}
+                      style={{ background: 'none', border: 'none', padding: '1px 3px', marginLeft: '3px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255, 255, 255, 0.45)', borderRadius: '3px' }}
                     >
                       <X size={12} strokeWidth={2.5} />
                     </button>
@@ -948,7 +1006,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           </button>
           )}
 
-          {/* Botão Novo Registro */}
+          {/* Botão Novo Registro (Projetos só visualiza) */}
+          {!isProjetos && (
           <button
             onClick={handleOpenNovoRegistroComLeitura}
             className="header-action-btn"
@@ -956,6 +1015,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             <Camera size={16} />
             <span>Novo Registro</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -1155,7 +1215,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase' }}>
-              {isGestor ? `Produção do mês (${formatMesLabel(currentMesRef)})` : `Meus metros no mês (${formatMesLabel(currentMesRef)})`}
+              {visaoCompleta ? `Produção do mês (${formatMesLabel(currentMesRef)})` : `Meus metros no mês (${formatMesLabel(currentMesRef)})`}
             </span>
             <strong style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)' }}>{metrosMesAtual.toFixed(1)}m</strong>
             <span style={{ fontSize: 11.5, color: 'var(--text-muted)', marginLeft: 8 }}>{indicadoresAbertos ? 'Ocultar indicadores' : 'Ver indicadores'}</span>
@@ -1215,7 +1275,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor ? `Produção do Mês (${formatMesLabel(currentMesRef)})` : `Meus Metros no Mês (${formatMesLabel(currentMesRef)})`}
+            {visaoCompleta ? `Produção do Mês (${formatMesLabel(currentMesRef)})` : `Meus Metros no Mês (${formatMesLabel(currentMesRef)})`}
           </span>
           <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--primary)', display: 'block', margin: '4px 0' }}>
             {metrosMesAtual.toFixed(1)}m
@@ -1237,13 +1297,13 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor
+            {visaoCompleta
               ? 'Progresso do Serviço'
               : mesFilter === 'ALL'
                 ? 'Meus Metros (Acumulado)'
                 : `Meus Metros (${formatMesLabel(mesFilter)})`}
           </span>
-          {isGestor ? (
+          {visaoCompleta ? (
             <>
               <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', display: 'block', margin: '4px 0' }}>
                 {percentualConcluido}%
@@ -1282,13 +1342,13 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor
+            {visaoCompleta
               ? 'Metros Realizados (Total)'
               : mesFilter === 'ALL'
                 ? 'Meus Registros (Total)'
                 : `Meus Registros (${formatMesLabel(mesFilter)})`}
           </span>
-          {isGestor ? (
+          {visaoCompleta ? (
             <>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', margin: '4px 0' }}>
                 <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)' }}>
@@ -1325,13 +1385,13 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
           }}
         >
           <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
-            {isGestor ? 'Possui Caixa' : 'Minhas Caixas'}
+            {visaoCompleta ? 'Possui Caixa' : 'Minhas Caixas'}
           </span>
           <strong style={{ fontSize: '22px', fontWeight: 800, color: 'var(--success)', display: 'block', margin: '4px 0' }}>
-            {isGestor ? totalComCaixa : totalComCaixaVisiveis}
+            {visaoCompleta ? totalComCaixa : totalComCaixaVisiveis}
           </strong>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            {isGestor ? `${totalSemCaixa} sem caixa` : `${totalSemCaixaVisiveis} canalizações`}
+            {visaoCompleta ? `${totalSemCaixa} sem caixa` : `${totalSemCaixaVisiveis} canalizações`}
           </span>
         </div>
 
@@ -1390,7 +1450,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
       )}
 
       {/* Quadro: Progresso por Diâmetro Contratado (Apenas Gestores/Admin) */}
-      {isGestor && progressoDiametros.length > 0 && (
+      {visaoCompleta && progressoDiametros.length > 0 && (
         <div
           style={{
             backgroundColor: 'var(--bg-card)',
@@ -1947,6 +2007,31 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
         )}
 
         {/* Visualização do Mapa */}
+        {activeTab === 'mapa' && visaoCompleta && servico && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              disabled={gerandoKmz}
+              onClick={() => {
+                if (!servico) return;
+                setGerandoKmz(true);
+                try {
+                  const r = baixarKmzObra(servico, furo ? [furo] : [], barrasVisiveis);
+                  showToast(`KMZ gerado com ${r.pontos} registros. Abra no Google Earth ou Google Maps.`, 'success');
+                } catch (err: any) {
+                  showToast(err?.message || 'Não foi possível gerar o KMZ.', 'error');
+                } finally {
+                  setGerandoKmz(false);
+                }
+              }}
+              title="Baixar o mapa desta obra em KMZ (Google Earth, Google Maps, QGIS, AutoCAD)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(240, 90, 34, 0.45)', backgroundColor: 'rgba(240, 90, 34, 0.12)', color: 'var(--primary)', fontSize: 12, fontWeight: 800, cursor: gerandoKmz ? 'wait' : 'pointer' }}
+            >
+              <MapIcon size={14} />
+              {gerandoKmz ? 'Gerando...' : 'Exportar KMZ'}
+            </button>
+          </div>
+        )}
         {activeTab === 'mapa' && (
           <MapView
             barras={barrasVisiveis}
@@ -2164,9 +2249,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
               {/* Seleção de Função */}
               <div style={{ marginBottom: '10px' }}>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
-                  Função do Técnico
+                  Função
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
                   <button
                     type="button"
                     onClick={() => setMembroTipo('OPERADOR')}
@@ -2199,7 +2284,29 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   >
                     🧭 Navegador
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMembroTipo('PROJETOS'); setMembroCustomNome(''); setMembroUserId(''); }}
+                    title="Somente visualização desta obra, sem valores"
+                    style={{
+                      padding: '8px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      border: `1px solid ${membroTipo === 'PROJETOS' ? 'var(--primary)' : 'var(--border-color)'}`,
+                      backgroundColor: membroTipo === 'PROJETOS' ? 'var(--primary)' : 'var(--bg-app)',
+                      color: membroTipo === 'PROJETOS' ? '#FFFFFF' : 'var(--text-muted)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📐 Projetos
+                  </button>
                 </div>
+                {membroTipo === 'PROJETOS' && (
+                  <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                    Libera só a visualização desta obra (registros, fotos, mapa e KMZ), sem valores.
+                  </p>
+                )}
               </div>
 
               {/* Selecionar Usuário Cadastrado */}
@@ -2225,7 +2332,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                 >
                   <option value="">-- Escolha um usuário cadastrado --</option>
                   {todosUsuarios
-                    .filter(u => u.perfil === membroTipo || u.perfil === 'OPERADOR' || u.perfil === 'NAVEGADOR')
+                    .filter(u => membroTipo === 'PROJETOS'
+                      ? u.perfil === 'PROJETOS' && !currentProjetos.some(p => p.id === u.id)
+                      : (u.perfil === membroTipo || u.perfil === 'OPERADOR' || u.perfil === 'NAVEGADOR'))
                     .map(u => (
                       <option key={u.id} value={u.id}>
                         {u.nome} ({u.perfil})
@@ -2234,7 +2343,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                 </select>
               </div>
 
-              {/* Ou Nome Avulso */}
+              {/* Ou Nome Avulso (não vale para Projetos, que precisa de login) */}
+              {membroTipo !== 'PROJETOS' && (
               <div style={{ marginBottom: '12px' }}>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
                   Ou Digite o Nome do Técnico
@@ -2259,6 +2369,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   }}
                 />
               </div>
+              )}
 
               {/* Botões de Ação */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -2353,8 +2464,10 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
       {/* CONFIRM DIALOG - REMOVER MEMBRO DA EQUIPE */}
       <ConfirmDialog
         open={Boolean(memberToRemove)}
-        title={`Remover ${memberToRemove?.perfil === 'NAVEGADOR' ? 'Navegador' : 'Operador'}`}
-        message={`Deseja realmente remover o ${memberToRemove?.perfil === 'NAVEGADOR' ? 'navegador' : 'operador'} "${memberToRemove?.nome}" da equipe deste serviço? Ele deixará de ter acesso à obra em seu painel.`}
+        title={memberToRemove?.perfil === 'PROJETOS' ? 'Retirar acesso de Projetos' : `Remover ${memberToRemove?.perfil === 'NAVEGADOR' ? 'Navegador' : 'Operador'}`}
+        message={memberToRemove?.perfil === 'PROJETOS'
+          ? `Deseja retirar o acesso de "${memberToRemove?.nome}" a esta obra? Ele deixará de ver a obra no app.`
+          : `Deseja realmente remover o ${memberToRemove?.perfil === 'NAVEGADOR' ? 'navegador' : 'operador'} "${memberToRemove?.nome}" da equipe deste serviço? Ele deixará de ter acesso à obra em seu painel.`}
         confirmLabel={removingMember ? "Removendo..." : "Sim, Remover"}
         cancelLabel="Cancelar"
         danger={true}
