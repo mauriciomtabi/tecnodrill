@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { hojeBR } from '../utils/dataLocal';
 import './TerceirosPage.css';
 import { 
   Users, DollarSign, TrendingUp, Calendar, Filter, Search, 
@@ -46,8 +47,8 @@ export const TerceirosPage: React.FC<Props> = ({ setHeaderInfo, user }) => {
   const [novoItem, setNovoItem] = useState({
     terceiro_nome: '',
     descricao: '',
-    data: new Date().toISOString().split('T')[0],
-    mes_referencia: new Date().toISOString().slice(0, 7),
+    data: hojeBR(),
+    mes_referencia: hojeBR().slice(0, 7),
     valor: '',
     categoria: 'Terceiros',
     tipo_transacao: 'PIX',
@@ -234,8 +235,8 @@ export const TerceirosPage: React.FC<Props> = ({ setHeaderInfo, user }) => {
       setNovoItem({
         terceiro_nome: '',
         descricao: '',
-        data: new Date().toISOString().split('T')[0],
-        mes_referencia: new Date().toISOString().slice(0, 7),
+        data: hojeBR(),
+        mes_referencia: hojeBR().slice(0, 7),
         valor: '',
         categoria: 'Terceiros',
         tipo_transacao: 'PIX',
