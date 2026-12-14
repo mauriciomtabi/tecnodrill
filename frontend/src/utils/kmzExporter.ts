@@ -26,7 +26,8 @@ export function coordenadaValida(lat?: number | null, lon?: number | null): bool
   return Math.abs(la) <= 90 && Math.abs(lo) <= 180;
 }
 
-function distanciaMetros(a: Barra, b: Barra): number {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function distanciaMetros(a: Barra, b: Barra): number {
   const R = 6371000;
   const toRad = (x: number) => (x * Math.PI) / 180;
   const dLat = toRad(Number(b.latitude) - Number(a.latitude));
@@ -113,30 +114,46 @@ function zipUmArquivo(nome: string, conteudo: Uint8Array): Blob {
 }
 
 /* ─────────── KML ─────────── */
-export function gerarKml(servico: Servico, furos: Furo[], barras: Barra[]): { kml: string; pontos: number; metrosTraçado: number } {
-  const nomeObra = `${servico.id} - ${servico.nome}`;
-  const local = [servico.cliente, servico.local].filter(Boolean).join(' • ');
-  const furosOrdenados = [...furos];
-  const indicePorFuro = new Map(furosOrdenados.map((f, i) => [f.id, i + 1]));
-  let pontos = 0;
-  let metrosTraçado = 0;
+function tipoRegistro(b: Barra): string {
+  if (b.tipo_registro === 'VISTORIA') return 'Vistoria';
+  if (ehCaixa(b)) return 'Caixa';
+  if (b.tipo_registro === 'LANCAMENTO_CABO') return 'Lançamento de cabo';
+  if (b.tipo_registro === 'VALA_ABERTA') return 'Vala aberta';
+  return 'Canalização';
+}
 
-  const pastasFuros = furosOrdenados.map((f) => {
+function observacaoLimpa(b: Barra): string {
+  return String(b.observacao || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function dataCurta(b: Barra): string {
+  const bruto = b.data_registro || b.horario_registro || b.created_at;
+  if (!bruto) return '';
+  const d = new Date(bruto);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+export function gerarKml(servico: Servico, furos: Furo[], barras: Barra[]): { kml: string; pontos: number } {
+  const nomeObra = servico.nome || servico.id;
+  const local = [servico.cliente, servico.local].filter(Boolean).join(' • ');
+  const variosFuros = furos.length > 1;
+  let pontos = 0;
+
+  const pastasFuros = furos.map((f, idxFuro) => {
     const doFuro = barras
       .filter(b => b.furo_id === f.id && coordenadaValida(b.latitude, b.longitude))
       .sort((a, b) => (a.numero_barra || 0) - (b.numero_barra || 0));
     if (doFuro.length === 0) return '';
     pontos += doFuro.length;
-    const nFuro = indicePorFuro.get(f.id) || 1;
 
-    let extensao = 0;
-    for (let i = 1; i < doFuro.length; i++) extensao += distanciaMetros(doFuro[i - 1], doFuro[i]);
-    metrosTraçado += extensao;
+    const metrosFuro = doFuro.reduce((acc, b) => acc + (b.tipo_registro === 'VISTORIA' || ehCaixa(b) ? 0 : Number(b.metros) || 0), 0);
+    const resumoTipos = Array.from(new Set(doFuro.map(tipoRegistro))).join(', ');
 
     const linha = doFuro.length > 1 ? `
       <Placemark>
-        <name>Traçado do furo ${nFuro}</name>
-        <description>${esc(`${doFuro.length} registros • aprox. ${extensao.toFixed(0)} m entre o primeiro e o último ponto`)}</description>
+        <name>Traçado</name>
+        <Snippet maxLines="1">${esc(`${doFuro.length} pontos${metrosFuro > 0 ? ` • ${metrosFuro.toLocaleString('pt-BR')} m executados` : ''}`)}</Snippet>
         <styleUrl>#tracado</styleUrl>
         <LineString>
           <tessellate>1</tessellate>
@@ -146,34 +163,39 @@ export function gerarKml(servico: Servico, furos: Furo[], barras: Barra[]): { km
       </Placemark>` : '';
 
     const marcadores = doFuro.map((b) => {
-      const caixa = ehCaixa(b);
-      const linhas: Array<[string, string]> = [
-        ['Registro', `#${b.numero_barra}`],
-        ['Tipo', caixa ? 'Caixa' : 'Canalização'],
-      ];
-      if (!caixa && b.metros !== undefined && b.metros !== null) linhas.push(['Metros', `${Number(b.metros).toLocaleString('pt-BR')} m`]);
-      if (b.metros_acumulados) linhas.push(['Acumulado no furo', `${Number(b.metros_acumulados).toLocaleString('pt-BR')} m`]);
+      const tipo = tipoRegistro(b);
+      const obs = observacaoLimpa(b);
+      const data = dataCurta(b);
+      const medicao = b.tipo_registro === 'VISTORIA' || ehCaixa(b) ? false : (b.metros !== undefined && b.metros !== null && Number(b.metros) > 0);
+
+      // Nome curto (aparece no mapa e na lista): número + o que é
+      const nome = `${b.numero_barra} • ${tipo}${medicao ? ` ${Number(b.metros).toLocaleString('pt-BR')} m` : ''}`;
+      // Linha de resumo na lista lateral: observação, ou diâmetro e data
+      const resumo = obs || [b.diametro ? `Ø ${b.diametro}` : '', data].filter(Boolean).join(' • ');
+
+      const linhas: Array<[string, string]> = [['Tipo', tipo]];
+      if (obs) linhas.push(['Observação', obs]);
+      if (medicao) linhas.push(['Metros', `${Number(b.metros).toLocaleString('pt-BR')} m`]);
+      if (medicao && b.metros_acumulados) linhas.push(['Acumulado', `${Number(b.metros_acumulados).toLocaleString('pt-BR')} m`]);
       if (b.diametro) linhas.push(['Diâmetro', String(b.diametro)]);
       if (b.profundidade_cm) linhas.push(['Profundidade', `${b.profundidade_cm} cm`]);
       if (b.numero_os) linhas.push(['OS', String(b.numero_os)]);
-      const data = formatarData(b);
-      if (data) linhas.push(['Data', data]);
+      const dataHora = formatarData(b);
+      if (dataHora) linhas.push(['Data', dataHora]);
       if (b.registrado_por_nome) linhas.push(['Registrado por', b.registrado_por_nome]);
       if (b.endereco) linhas.push(['Endereço', b.endereco]);
       linhas.push(['GPS', `${Number(b.latitude).toFixed(6)}, ${Number(b.longitude).toFixed(6)}`]);
 
       const fotos = [b.foto_url, ...(b.fotos || [])].filter((u, i, arr): u is string => Boolean(u) && !String(u).startsWith('data:') && arr.indexOf(u) === i);
       const fotosHtml = fotos.slice(0, 4).map((u, i) => `
-          <a href="${esc(u)}" target="_blank"><img src="${esc(u)}" style="width:100%;max-height:170px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;margin-top:6px;" alt="Foto ${i + 1}"/></a>`).join('');
+          <a href="${esc(u)}" target="_blank"><img src="${esc(u)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;margin-top:6px;" alt="Foto ${i + 1}"/></a>`).join('');
 
       const html = `<![CDATA[
         <div style="font-family:Arial,sans-serif;font-size:12px;color:#1e293b;max-width:320px;">
-          <div style="background:#0B1E26;color:#fff;padding:8px 10px;border-radius:6px;margin-bottom:6px;">
-            <div style="font-size:10px;color:#F05A22;font-weight:700;text-transform:uppercase;">TecnoDrill Infra • ${esc(servico.id)}</div>
-            <div style="font-size:14px;font-weight:700;">Furo ${nFuro} • Registro #${b.numero_barra}</div>
-          </div>
+          <div style="font-size:15px;font-weight:700;color:#0B1E26;margin-bottom:2px;">${esc(tipo)} • nº ${b.numero_barra}</div>
+          ${obs ? `<div style="font-size:13px;color:#F05A22;font-weight:700;margin-bottom:6px;">${esc(obs)}</div>` : ''}
           <table style="width:100%;border-collapse:collapse;">
-            ${linhas.map(([k, v]) => `<tr><td style="color:#64748b;padding:2px 6px;white-space:nowrap;"><b>${esc(k)}</b></td><td style="padding:2px 6px;">${esc(v)}</td></tr>`).join('')}
+            ${linhas.map(([k, v]) => `<tr><td style="color:#64748b;padding:2px 6px 2px 0;white-space:nowrap;vertical-align:top;"><b>${esc(k)}</b></td><td style="padding:2px 0;">${esc(v)}</td></tr>`).join('')}
           </table>
           ${fotosHtml}
         </div>
@@ -181,17 +203,20 @@ export function gerarKml(servico: Servico, furos: Furo[], barras: Barra[]): { km
 
       return `
       <Placemark>
-        <name>${caixa ? 'Caixa' : 'Registro'} ${b.numero_barra}</name>
+        <name>${esc(nome)}</name>
+        <Snippet maxLines="1">${esc(resumo)}</Snippet>
         <description>${html}</description>
-        <styleUrl>#${caixa ? 'pinCaixa' : 'pinRegistro'}</styleUrl>
+        <styleUrl>#${b.tipo_registro === 'VISTORIA' ? 'pinVistoria' : ehCaixa(b) ? 'pinCaixa' : 'pinRegistro'}</styleUrl>
         <Point><coordinates>${b.longitude},${b.latitude},0</coordinates></Point>
       </Placemark>`;
     }).join('');
 
+    const nomePasta = variosFuros ? `Furo ${idxFuro + 1}` : nomeObra;
     return `
     <Folder>
-      <name>Furo ${nFuro} (${doFuro.length} registros)</name>
-      <open>${furosOrdenados.length === 1 ? 1 : 0}</open>
+      <name>${esc(nomePasta)}</name>
+      <Snippet maxLines="1">${esc(`${doFuro.length} pontos • ${resumoTipos}`)}</Snippet>
+      <open>1</open>
       ${linha}
       ${marcadores}
     </Folder>`;
@@ -201,15 +226,17 @@ export function gerarKml(servico: Servico, furos: Furo[], barras: Barra[]): { km
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
     <name>${esc(nomeObra)}</name>
-    <description><![CDATA[<b>${esc(nomeObra)}</b><br/>${esc(local)}<br/>${pontos} registros com GPS<br/>Gerado em ${esc(new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))} pelo app TecnoDrill]]></description>
+    <Snippet maxLines="1">${esc(local)}</Snippet>
+    <description><![CDATA[<b>${esc(nomeObra)}</b><br/>${esc(local)}<br/>${pontos} pontos com GPS<br/>Gerado em ${esc(new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}]]></description>
     <Style id="tracado"><LineStyle><color>ff225af0</color><width>4</width></LineStyle></Style>
-    <Style id="pinRegistro"><IconStyle><color>ff225af0</color><scale>0.9</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.7</scale></LabelStyle></Style>
-    <Style id="pinCaixa"><IconStyle><color>ff71cc2e</color><scale>1.1</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon></IconStyle><LabelStyle><scale>0.7</scale></LabelStyle></Style>
+    <Style id="pinRegistro"><IconStyle><color>ff225af0</color><scale>0.9</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.75</scale></LabelStyle></Style>
+    <Style id="pinVistoria"><IconStyle><color>ff00c8ff</color><scale>0.9</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.75</scale></LabelStyle></Style>
+    <Style id="pinCaixa"><IconStyle><color>ff71cc2e</color><scale>1.1</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon></IconStyle><LabelStyle><scale>0.75</scale></LabelStyle></Style>
     ${pastasFuros}
   </Document>
 </kml>
 `;
-  return { kml, pontos, metrosTraçado };
+  return { kml, pontos };
 }
 
 /** Gera e baixa o KMZ da obra. Retorna quantos pontos foram exportados. */
