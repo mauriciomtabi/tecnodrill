@@ -1,4 +1,5 @@
 import { isPerfilGestao } from '../utils/perfis';
+import { dataBR, hojeBR } from '../utils/dataLocal';
 import { supabase } from './supabaseClient';
 import { withPrivatePhotos } from './privatePhotos';
 import { OfflineDatabase } from './offlineDatabase';
@@ -1437,9 +1438,9 @@ export class ApiService {
       horario_registro: b.horario_registro,
       registrado_por: b.registrado_por || meta.registrado_por_id || undefined,
       registrado_por_nome: meta.registrado_por_nome || undefined,
-      mes_referencia: meta.mes_referencia || (b.horario_registro ? b.horario_registro.slice(0, 7) : undefined),
-      data_referencia: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
-      data_registro: meta.data_referencia || (b.horario_registro ? b.horario_registro.split('T')[0] : undefined),
+      mes_referencia: meta.mes_referencia || (b.horario_registro ? dataBR(b.horario_registro).slice(0, 7) : undefined),
+      data_referencia: meta.data_referencia || (b.horario_registro ? dataBR(b.horario_registro) : undefined),
+      data_registro: meta.data_referencia || (b.horario_registro ? dataBR(b.horario_registro) : undefined),
       created_at: b.horario_registro,
       atualizado_em: meta.atualizado_em,
       atualizado_por_nome: meta.atualizado_por_nome,
@@ -1757,8 +1758,9 @@ export class ApiService {
 
     const usuarioAtual = this.getUsuarioAtual();
     const { observacao: cleanObs } = parseBarraObservacao(data.observacao || '');
-    const defaultMesRef = data.mes_referencia || (data.data_registro ? data.data_registro.slice(0, 7) : new Date().toISOString().slice(0, 7));
-    const defaultDataRef = data.data_referencia || (data.data_registro ? data.data_registro.split('T')[0] : new Date().toISOString().split('T')[0]);
+    // Data de trabalho sempre no fuso de Brasília (antes usava UTC e jogava registros após 21h para o dia seguinte)
+    const defaultDataRef = data.data_referencia || dataBR(data.data_registro || new Date());
+    const defaultMesRef = data.mes_referencia || defaultDataRef.slice(0, 7);
 
     const encodedObs = buildBarraObservacao(cleanObs, {
       tipo_registro: isCaixaRegistro ? 'CAIXA' : (data.tipo_registro || 'CANALIZACAO'),
@@ -1832,7 +1834,7 @@ export class ApiService {
         if (servicoData && Number(servicoData.meta_metros) > 0 && !isCaixaRegistro && !isVistoriaRegistro) {
           const metaValor = Number(servicoData.meta_metros);
           const tipoMeta = servicoData.tipo_meta || 'DIARIA';
-          const hojeStr = new Date().toISOString().split('T')[0];
+          const hojeStr = hojeBR();
           const seteDiasAtras = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
           const { data: furosDoServico } = await supabase.from('tecnodrill_furos').select('id').eq('servico_id', servicoData.id);
@@ -1848,7 +1850,7 @@ export class ApiService {
               const isCaixa = b.tipo_registro === 'CAIXA' || meta.tipo_registro === 'CAIXA' || Boolean(b.tem_caixa && !b.diametro && !meta.diametro);
               if (isCaixa) continue;
               const m = Number(b.metros) || 3;
-              const dtStr = b.horario_registro ? b.horario_registro.split('T')[0] : hojeStr;
+              const dtStr = b.horario_registro ? dataBR(b.horario_registro) : hojeStr;
               const dtObj = b.horario_registro ? new Date(b.horario_registro) : new Date();
 
               if (tipoMeta === 'DIARIA' && dtStr === hojeStr) {
