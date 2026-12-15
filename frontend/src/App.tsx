@@ -1,4 +1,5 @@
 import { isPerfilGestao } from './utils/perfis';
+import { semConexao } from './services/conexao';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
@@ -293,7 +294,11 @@ export const App: React.FC = () => {
       setActiveFuro(furoToUse);
       setActiveBarraCount(barras.length + 1);
 
-      const pendentes = await ManutencaoService.getVeiculosPendentesLeituraHoje(targetServicoId).catch(() => []);
+      // Sem sinal: abre o registro direto (a leitura de frota pode esperar)
+      const pendentes = semConexao() ? [] : await Promise.race([
+        ManutencaoService.getVeiculosPendentesLeituraHoje(targetServicoId).catch(() => []),
+        new Promise<never[]>((resolve) => setTimeout(() => resolve([]), 5000))
+      ]);
       if (pendentes.length > 0) {
         setVeiculosPendentesHoje(pendentes);
         setShowLeituraDiariaModal(true);
@@ -309,7 +314,11 @@ export const App: React.FC = () => {
     if (!activeFuro) return;
     setSavingDirectRod(true);
     try {
-      const res = await ApiService.addBarra(activeFuro.id, barraData);
+      const res = await ApiService.salvarRegistroCampo(activeFuro.id, barraData);
+      if (res.offline) {
+        showToast(res.mensagem, 'info');
+        return res;
+      }
 
       const servico = await ApiService.getServico(activeFuro.servico_id);
       const metaTotal = servico.meta_metros || 100;
