@@ -1,4 +1,6 @@
 import { Barra } from '../types';
+import { testarConexao, semConexao } from './conexao';
+import { SUPABASE_URL, PUBLIC_KEY } from './supabaseClient';
 import { ApiService } from './api';
 import { OfflineDatabase, PendingBarra } from './offlineDatabase';
 
@@ -104,6 +106,12 @@ export class OfflineSyncService {
     }
 
     await this.migrateLegacyLocalStorage();
+    // Só tenta enviar se o servidor responder de verdade (evita travar com sinal fraco)
+    const pendentesAntes = await OfflineDatabase.getPendingCount(ApiService.getUsuarioAtual()?.id);
+    if (pendentesAntes === 0) return { syncedCount: 0, errors: 0 };
+    if (!(await testarConexao(SUPABASE_URL, PUBLIC_KEY))) {
+      return { syncedCount: 0, errors: 0 };
+    }
     const user = ApiService.getUsuarioAtual();
     const queue = await OfflineDatabase.getPendingBarras(user?.id);
 
@@ -122,7 +130,7 @@ export class OfflineSyncService {
         const item = queue[i];
 
         // Se a conexão cair durante a sincronização em lote, para de tentar os próximos
-        if (!this.isOnline()) {
+        if (!this.isOnline() || semConexao()) {
           console.warn('[OfflineSync] Conexão perdida durante o lote. Pausando sincronização.');
           break;
         }
