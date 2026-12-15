@@ -1,4 +1,5 @@
 import { isPerfilGestao, podeVerValores, isPerfilProjetos, veTodosRegistros } from '../utils/perfis';
+import { semConexao } from '../services/conexao';
 import { baixarKmzObra } from '../utils/kmzExporter';
 import { canReadRegistro } from '../services/registroAccess';
 import React, { useState, useEffect, useRef } from 'react';
@@ -191,7 +192,12 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
 
   const handleOpenNovoRegistroComLeitura = async () => {
     try {
-      const pendentes = await ManutencaoService.getVeiculosPendentesLeituraHoje(servicoId);
+      // Sem sinal: abre o registro direto (a leitura de frota pode esperar)
+      if (semConexao()) { setShowAddModal(true); return; }
+      const pendentes = await Promise.race([
+        ManutencaoService.getVeiculosPendentesLeituraHoje(servicoId),
+        new Promise<never[]>((resolve) => setTimeout(() => resolve([]), 5000))
+      ]);
       if (pendentes.length > 0) {
         setVeiculosPendentesHoje(pendentes);
         setShowLeituraDiariaModal(true);
@@ -411,7 +417,11 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
     if (!furo) return;
     setSavingBarra(true);
     try {
-      const res = await ApiService.addBarra(furo.id, barraData);
+      const res = await ApiService.salvarRegistroCampo(furo.id, barraData);
+      if (res.offline) {
+        showToast(res.mensagem, 'info');
+        return res;
+      }
       
       // Atualização imediata em memória
       setBarras(prev => {
