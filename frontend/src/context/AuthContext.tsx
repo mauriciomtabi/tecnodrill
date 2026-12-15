@@ -99,10 +99,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    // Em campo o celular quase nunca avisa que o sinal voltou (ele acha que está sempre "online").
+    // Então tentamos enviar os registros guardados no aparelho a cada minuto e ao voltar para o app.
+    const tentarEnviarPendentes = () => { syncOfflineData().catch(() => {}); };
+    const intervaloSync = window.setInterval(tentarEnviarPendentes, 60000);
+    const aoVoltarParaApp = () => { if (document.visibilityState === 'visible') tentarEnviarPendentes(); };
+    document.addEventListener('visibilitychange', aoVoltarParaApp);
+    window.addEventListener('tecnodrill_offline_queue_changed', () => setTimeout(tentarEnviarPendentes, 30000));
+
     return () => {
       cancelled = true;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.clearInterval(intervaloSync);
+      document.removeEventListener('visibilitychange', aoVoltarParaApp);
     };
   }, []);
 
