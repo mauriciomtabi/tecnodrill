@@ -1,6 +1,7 @@
 import { isPerfilGestao } from '../utils/perfis';
 import { dataBR, hojeBR } from '../utils/dataLocal';
-import { supabase } from './supabaseClient';
+import { supabase, SUPABASE_URL, PUBLIC_KEY } from './supabaseClient';
+import { semConexao, ehErroDeRede, testarConexao } from './conexao';
 import { withPrivatePhotos } from './privatePhotos';
 import { OfflineDatabase } from './offlineDatabase';
 import { encontrarItemTabela } from '../utils/diametroFaixas';
@@ -267,6 +268,8 @@ export class ApiService {
         result = await Promise.race([uploadPromise, timeoutPromise]);
         if (!result?.error) break;
         console.warn(`[UploadFoto Storage Error] tentativa ${tentativa}/3:`, result.error);
+        // Sem sinal: não insiste (cada tentativa travava o técnico por até 1min30 por foto)
+        if (semConexao()) break;
       }
 
       if (result?.error) {
@@ -294,7 +297,7 @@ export class ApiService {
     const savedToken = this.getToken();
 
     // 1. Se o navegador estiver explicitamente offline, restaura do armazenamento local seguro
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semConexao()) {
       if (savedUser && savedToken) {
         this.setAuth(savedToken, savedUser);
         return { token: savedToken, usuario: savedUser };
@@ -531,7 +534,7 @@ export class ApiService {
   // ============================================================================
   public static async getServicos(): Promise<Servico[]> {
     // 1. Se estiver offline no navegador, tenta carregar imediatamente do cache IndexedDB
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semConexao()) {
       const cached = await OfflineDatabase.getCachedServicos();
       if (cached && cached.length > 0) return cached;
     }
@@ -1303,7 +1306,7 @@ export class ApiService {
   // FUROS & BARRAS
   // ============================================================================
   public static async getFuros(servicoId?: string): Promise<Furo[]> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semConexao()) {
       const cached = await OfflineDatabase.getCachedFuros(servicoId);
       if (cached && cached.length > 0) return cached;
     }
@@ -1449,7 +1452,7 @@ export class ApiService {
   }
 
   public static async getBarrasAnalitico(furoId: string): Promise<Barra[]> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semConexao()) {
       const cached = await OfflineDatabase.getCachedBarras(furoId);
       if (cached && cached.length > 0) return cached;
     }
@@ -1475,7 +1478,7 @@ export class ApiService {
    * Retorna null quando não for possível (offline ou erro), para a tela usar o caminho antigo.
    */
   public static async getFurosEBarrasAnalitico(): Promise<{ furos: Furo[]; barras: Barra[] } | null> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+    if (semConexao()) return null;
     const PAGE = 1000;
     const fetchAll = async (table: string, columns: string, order: string) => {
       const rows: any[] = [];
@@ -1502,7 +1505,7 @@ export class ApiService {
   }
 
   public static async getBarras(furoId: string): Promise<Barra[]> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semConexao()) {
       const cached = await OfflineDatabase.getCachedBarras(furoId);
       if (cached && cached.length > 0) return cached;
     }
@@ -1568,7 +1571,7 @@ export class ApiService {
    * Roda em segundo plano, um registro por vez, e avisa a tela quando termina.
    */
   private static async repararFotosPendentes(furoId: string, ids: string[]): Promise<void> {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (semConexao()) return;
     if (this.reparosEmAndamento.has(furoId)) return;
     this.reparosEmAndamento.add(furoId);
     let reparados = 0;
@@ -1678,6 +1681,51 @@ export class ApiService {
     await supabase.from('tecnodrill_furos').update({ comprimento_furo: runningTotal }).eq('id', furoId);
 
     return withPrivatePhotos(updatedList);
+  }
+
+  /**
+   * Salva um registro de campo sem nunca travar o técnico:
+   * - sem sinal (ou servidor sem responder em 4s): guarda no aparelho e envia depois sozinho;
+   * - com sinal: envia normalmente; se a rede cair no meio, guarda no aparelho.
+   * Erros de regra (ex.: fotos mínimas) continuam aparecendo para o técnico.
+   */
+  public static async salvarRegistroCampo(furoId: string, data: Partial<Barra>): Promise<{
+    barra: Barra;
+    celebrarMeta: boolean;
+    mensagem: string;
+    offline?: boolean;
+  }> {
+    const guardarNoAparelho = async () => {
+      const { OfflineSyncService } = await import('./offlineSync');
+      const item = await OfflineSyncService.enqueueBarra(furoId, data);
+      const barraLocal = {
+        ...data,
+        id: item.id,
+        furo_id: furoId,
+        numero_barra: data.numero_barra || 0,
+        metros_acumulados: data.metros_acumulados || 0,
+        registrado_por: this.getUsuarioAtual()?.id,
+        registrado_por_nome: this.getUsuarioAtual()?.nome,
+        horario_registro: new Date().toISOString(),
+        foto_pendente: true
+      } as Barra;
+      return {
+        barra: barraLocal,
+        celebrarMeta: false,
+        mensagem: 'Sem sinal: registro guardado no aparelho. Ele será enviado sozinho quando a conexão voltar.',
+        offline: true
+      };
+    };
+
+    if (semConexao() || !(await testarConexao(SUPABASE_URL, PUBLIC_KEY))) {
+      return guardarNoAparelho();
+    }
+    try {
+      return await this.addBarra(furoId, data);
+    } catch (err) {
+      if (ehErroDeRede(err) || semConexao()) return guardarNoAparelho();
+      throw err;
+    }
   }
 
   public static async addBarra(furoId: string, data: Partial<Barra>): Promise<{
