@@ -1,4 +1,4 @@
-export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'GESTOR_OPERACAO' | 'PROJETOS' | 'NAVEGADOR' | 'OPERADOR';
+export type PerfilUsuario = 'ADMIN' | 'GESTOR' | 'GESTOR_OPERACAO' | 'PROJETOS' | 'NAVEGADOR' | 'OPERADOR' | 'AUXILIAR';
 
 export interface Usuario {
   id: string;
@@ -8,6 +8,8 @@ export interface Usuario {
   username: string;
   ativo: boolean;
   trocar_senha_primeiro_acesso?: boolean;
+  /** Excluído da lista de usuários (o histórico continua guardado) */
+  excluido_em?: string | null;
 }
 
 export type CenarioFinanceiro = 'VALOR_METRO' | 'FATOR_DIAMETRO_METRO' | 'VALOR_FECHADO';
@@ -49,6 +51,8 @@ export interface Servico {
   navegadores?: Array<{ id: string; nome: string }>;
   /** Usuários do perfil Projetos com acesso (somente visualização) a esta obra */
   projetos?: Array<{ id: string; nome: string }>;
+  /** Auxiliares alocados na obra (não acessam o app; só para o gestor acompanhar) */
+  auxiliares?: Array<{ id: string; nome: string }>;
   operador_id?: string | null;
   operador_nome?: string | null;
   operadores?: Array<{ id: string; nome: string }>;
