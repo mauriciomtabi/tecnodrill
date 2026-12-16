@@ -209,7 +209,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
 
   // Modal Adicionar Membro à Equipe
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
-  const [membroTipo, setMembroTipo] = useState<'NAVEGADOR' | 'OPERADOR' | 'PROJETOS'>('OPERADOR');
+  const [membroTipo, setMembroTipo] = useState<'NAVEGADOR' | 'OPERADOR' | 'PROJETOS' | 'AUXILIAR'>('OPERADOR');
   const [membroUserId, setMembroUserId] = useState('');
   const [membroCustomNome, setMembroCustomNome] = useState('');
   const [todosUsuarios, setTodosUsuarios] = useState<Array<{ id: string; nome: string; perfil: string }>>([]);
@@ -218,7 +218,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   // Confirm Dialogs
   const [confirmDeleteServicoOpen, setConfirmDeleteServicoOpen] = useState(false);
   const [confirmDeleteBarraId, setConfirmDeleteBarraId] = useState<string | null>(null);
-  const [memberToRemove, setMemberToRemove] = useState<{ id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' | 'PROJETOS' } | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<{ id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' | 'PROJETOS' | 'AUXILIAR' } | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
 
   // Meta Celebration
@@ -253,8 +253,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const currentNavegadores = getEquipeList(servico?.navegadores, servico?.navegador_nome || furo?.navegador_nome, furo?.navegador_id);
   const currentOperadores = getEquipeList(servico?.operadores, servico?.operador_nome || furo?.operador_nome, furo?.operador_id);
   const currentProjetos = (servico?.projetos || []).filter(p => p && p.id && p.nome);
-  const totalEquipe = currentNavegadores.length + currentOperadores.length + currentProjetos.length;
-  const nomeFuncao = (perfil?: string) => perfil === 'NAVEGADOR' ? 'Navegador' : perfil === 'PROJETOS' ? 'Acesso de Projetos' : 'Operador';
+  const currentAuxiliares = (servico?.auxiliares || []).filter(a => a && a.nome);
+  const totalEquipe = currentNavegadores.length + currentOperadores.length + currentProjetos.length + currentAuxiliares.length;
+  const nomeFuncao = (perfil?: string) => perfil === 'NAVEGADOR' ? 'Navegador' : perfil === 'PROJETOS' ? 'Acesso de Projetos' : perfil === 'AUXILIAR' ? 'Auxiliar' : 'Operador';
 
   const handleConfirmRemoveMember = async () => {
     if (!memberToRemove || !servico) return;
@@ -262,6 +263,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
     try {
       const updated = memberToRemove.perfil === 'PROJETOS'
         ? await ApiService.setAcessoProjetos(servico.id, { id: memberToRemove.id || '', nome: memberToRemove.nome }, false)
+        : memberToRemove.perfil === 'AUXILIAR'
+        ? await ApiService.setAuxiliarObra(servico.id, { id: memberToRemove.id, nome: memberToRemove.nome }, false)
         : await ApiService.removeEquipeMembro(servico.id, memberToRemove as { id?: string; nome: string; perfil: 'NAVEGADOR' | 'OPERADOR' });
       setServico(updated);
       showToast(memberToRemove.perfil === 'PROJETOS'
@@ -322,7 +325,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
   const carregarUsuarios = async () => {
     try {
       const users = await ApiService.getUsuarios();
-      setTodosUsuarios(users);
+      // Só usuários ativos podem ser alocados (inativos e excluídos ficam só no histórico)
+      setTodosUsuarios(users.filter(u => u.ativo !== false && !u.excluido_em));
     } catch (_) {}
   };
 
@@ -349,6 +353,9 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
       if (membroTipo === 'PROJETOS') {
         await ApiService.setAcessoProjetos(servico.id, { id: idFinal, nome: nomeFinal }, true);
         showToast(`Acesso liberado: ${nomeFinal} já pode ver esta obra.`, 'success');
+      } else if (membroTipo === 'AUXILIAR') {
+        await ApiService.setAuxiliarObra(servico.id, { id: idFinal || undefined, nome: nomeFinal }, true);
+        showToast(`Auxiliar ${nomeFinal} alocado nesta obra.`, 'success');
       } else {
         await ApiService.addEquipeMembro(servico.id, {
           id: idFinal || undefined,
@@ -900,6 +907,40 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                         setMemberToRemove({ id: pj.id, nome: pj.nome, perfil: 'PROJETOS' });
                       }}
                       title={`Retirar o acesso de ${pj.nome} a esta obra`}
+                      style={{ background: 'none', border: 'none', padding: '1px 3px', marginLeft: '3px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255, 255, 255, 0.45)', borderRadius: '3px' }}
+                    >
+                      <X size={12} strokeWidth={2.5} />
+                    </button>
+                  )}
+                </span>
+              ))}
+
+              {/* Auxiliares (não acessam o app; só para o gestor acompanhar) */}
+              {currentAuxiliares.map((ax) => (
+                <span
+                  key={`ax-${ax.id || ax.nome}`}
+                  title="Auxiliar alocado nesta obra"
+                  style={{
+                    fontSize: '11px',
+                    padding: '3px 8px',
+                    borderRadius: '4px',
+                    backgroundColor: 'rgba(26, 188, 156, 0.14)',
+                    color: '#48C9B0',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <span>🧰 Auxiliar: <strong style={{ color: 'var(--text-main)' }}>{ax.nome}</strong></span>
+                  {isGestor && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMemberToRemove({ id: ax.id, nome: ax.nome, perfil: 'AUXILIAR' });
+                      }}
+                      title={`Retirar o auxiliar ${ax.nome} desta obra`}
                       style={{ background: 'none', border: 'none', padding: '1px 3px', marginLeft: '3px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255, 255, 255, 0.45)', borderRadius: '3px' }}
                     >
                       <X size={12} strokeWidth={2.5} />
@@ -2059,12 +2100,12 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
             {/* LISTA DE INTEGRANTES ATUAIS COM BOTÃO DE REMOÇÃO */}
             <div>
               <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Integrantes Atualmente Vinculados ({currentNavegadores.length + currentOperadores.length})
+                Integrantes Atualmente Vinculados ({currentNavegadores.length + currentOperadores.length + currentAuxiliares.length})
               </label>
 
-              {currentNavegadores.length === 0 && currentOperadores.length === 0 ? (
+              {currentNavegadores.length === 0 && currentOperadores.length === 0 && currentAuxiliares.length === 0 ? (
                 <div style={{ padding: '12px', textAlign: 'center', backgroundColor: 'var(--bg-app)', borderRadius: '6px', border: '1px dashed var(--border-color)', color: 'var(--text-muted)', fontSize: '12px' }}>
-                  Nenhum operador ou navegador vinculado a este serviço.
+                  Ninguém vinculado a este serviço ainda.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -2155,6 +2196,28 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                       </button>
                     </div>
                   ))}
+
+                  {currentAuxiliares.map((ax) => (
+                    <div
+                      key={`modal-ax-${ax.id || ax.nome}`}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '6px', backgroundColor: 'rgba(26, 188, 156, 0.08)', border: '1px solid rgba(26, 188, 156, 0.25)' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+                        <span>🧰</span>
+                        <span style={{ color: '#48C9B0', fontWeight: 600 }}>Auxiliar:</span>
+                        <strong style={{ color: 'var(--text-main)' }}>{ax.nome}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMemberToRemove({ id: ax.id, nome: ax.nome, perfil: 'AUXILIAR' })}
+                        title={`Retirar o auxiliar ${ax.nome}`}
+                        style={{ background: 'rgba(231, 76, 60, 0.15)', border: '1px solid rgba(231, 76, 60, 0.35)', color: '#FF7675', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Trash2 size={12} />
+                        <span>Remover</span>
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -2169,7 +2232,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
                   Função
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <button
                     type="button"
                     onClick={() => setMembroTipo('OPERADOR')}
@@ -2219,7 +2282,29 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   >
                     📐 Projetos
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMembroTipo('AUXILIAR'); setMembroCustomNome(''); setMembroUserId(''); }}
+                    title="Auxiliar não acessa o app; fica registrado para acompanhamento"
+                    style={{
+                      padding: '8px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      border: `1px solid ${membroTipo === 'AUXILIAR' ? 'var(--primary)' : 'var(--border-color)'}`,
+                      backgroundColor: membroTipo === 'AUXILIAR' ? 'var(--primary)' : 'var(--bg-app)',
+                      color: membroTipo === 'AUXILIAR' ? '#FFFFFF' : 'var(--text-muted)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🧰 Auxiliar
+                  </button>
                 </div>
+                {membroTipo === 'AUXILIAR' && (
+                  <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                    O auxiliar não usa o app. Fica alocado aqui para você acompanhar onde ele está.
+                  </p>
+                )}
                 {membroTipo === 'PROJETOS' && (
                   <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: 'var(--text-muted)' }}>
                     Libera só a visualização desta obra (registros, fotos, mapa e KMZ), sem valores.
@@ -2252,6 +2337,8 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
                   {todosUsuarios
                     .filter(u => membroTipo === 'PROJETOS'
                       ? u.perfil === 'PROJETOS' && !currentProjetos.some(p => p.id === u.id)
+                      : membroTipo === 'AUXILIAR'
+                      ? u.perfil === 'AUXILIAR' && !currentAuxiliares.some(a => a.id === u.id)
                       : (u.perfil === membroTipo || u.perfil === 'OPERADOR' || u.perfil === 'NAVEGADOR'))
                     .map(u => (
                       <option key={u.id} value={u.id}>
@@ -2265,7 +2352,7 @@ export const ObraDetalhes: React.FC<ObraDetalhesProps> = ({
               {membroTipo !== 'PROJETOS' && (
               <div style={{ marginBottom: '12px' }}>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
-                  Ou Digite o Nome do Técnico
+                  {membroTipo === 'AUXILIAR' ? 'Ou Digite o Nome do Auxiliar' : 'Ou Digite o Nome do Técnico'}
                 </label>
                 <input
                   type="text"
