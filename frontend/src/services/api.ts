@@ -25,6 +25,8 @@ export interface ServicoMetaTag {
   operadores?: Array<{ id: string; nome: string }>;
   /** Usuários do perfil Projetos com acesso (somente visualização) */
   projetos?: Array<{ id: string; nome: string }>;
+  /** Auxiliares alocados (não acessam o app) */
+  auxiliares?: Array<{ id: string; nome: string }>;
   tabela_diametros?: TabelaDiametroItem[];
   /** Nome do gestor responsável (vistoria) */
   gestor_nome?: string;
@@ -290,7 +292,7 @@ export class ApiService {
   // ============================================================================
   // AUTH & USUÁRIOS
   // ============================================================================
-  private static readonly userFields = 'id,nome,perfil,email,username,ativo,trocar_senha_primeiro_acesso';
+  private static readonly userFields = 'id,nome,perfil,email,username,ativo,trocar_senha_primeiro_acesso,excluido_em';
 
   public static async restoreSession(): Promise<{ token: string; usuario: Usuario } | null> {
     const savedUser = this.getUsuarioAtual();
@@ -429,6 +431,9 @@ export class ApiService {
     if (!profile.ativo) {
       throw new Error('Este usuário está inativo no sistema TecnoDrill.');
     }
+    if (profile.perfil === 'AUXILIAR') {
+      throw new Error('O perfil Auxiliar não tem acesso ao app. Ele serve só para o gestor alocar nas obras.');
+    }
 
     // 2. Realizar autenticação direta com Supabase GoTrue Auth
     const authEmail = `${profile.id}@login.tecnodrill.internal`;
@@ -463,6 +468,10 @@ export class ApiService {
     // Com a sessão aberta, carrega o perfil completo do próprio usuário
     const { data: perfilCompleto } = await supabase.from('tecnodrill_usuarios').select(this.userFields).eq('id', profile.id).maybeSingle();
     const usuarioFinal = (perfilCompleto || profile) as Usuario;
+    if (perfilCompleto && perfilCompleto.perfil === 'AUXILIAR') {
+      await supabase.auth.signOut();
+      throw new Error('O perfil Auxiliar não tem acesso ao app. Ele serve só para o gestor alocar nas obras.');
+    }
     if (perfilCompleto && !perfilCompleto.ativo) {
       await supabase.auth.signOut();
       throw new Error('Este usuário está inativo no sistema TecnoDrill.');
@@ -524,9 +533,9 @@ export class ApiService {
     const legacy = await this.authAction({ action: 'delete', id });
     if (legacy && !legacy.error) return legacy;
 
-    const { error } = await supabase.from('tecnodrill_usuarios').update({ ativo: false }).eq('id', id);
-    if (error) throw new Error('Erro ao desativar usuário.');
-    return { success: true, message: 'Usuário desativado com sucesso.' };
+    const { error } = await supabase.from('tecnodrill_usuarios').update({ ativo: false, excluido_em: new Date().toISOString() }).eq('id', id);
+    if (error) throw new Error('Erro ao excluir usuário.');
+    return { success: true, message: 'Usuário excluído. O histórico foi mantido.' };
   }
 
   // ============================================================================
@@ -768,6 +777,7 @@ export class ApiService {
         operador_nome: opNome || s.operador_nome,
         operadores: opList.length > 0 ? opList : (opId && opNome ? [{ id: opId, nome: opNome }] : []),
         projetos: Array.isArray(meta.projetos) ? meta.projetos : [],
+        auxiliares: Array.isArray(meta.auxiliares) ? meta.auxiliares : [],
         status: s.status,
         cenario_financeiro: s.cenario_financeiro,
         valor_metro: Number(s.valor_metro) || 0,
@@ -885,6 +895,7 @@ export class ApiService {
       operador_nome: (meta.operadores && meta.operadores.length > 0) ? meta.operadores.map(o => o.nome).join(' / ') : opNome,
       operadores: meta.operadores || (opId && opNome ? [{ id: opId, nome: opNome }] : []),
       projetos: Array.isArray(meta.projetos) ? meta.projetos : [],
+        auxiliares: Array.isArray(meta.auxiliares) ? meta.auxiliares : [],
       status: s.status,
       cenario_financeiro: s.cenario_financeiro,
       valor_metro: Number(s.valor_metro) || 0,
@@ -1075,6 +1086,7 @@ export class ApiService {
       navegadores: data.navegadores !== undefined ? data.navegadores : (existingMeta.navegadores || []),
       operadores: data.operadores !== undefined ? data.operadores : (existingMeta.operadores || []),
       projetos: data.projetos !== undefined ? data.projetos : (existingMeta.projetos || []),
+      auxiliares: data.auxiliares !== undefined ? data.auxiliares : (existingMeta.auxiliares || []),
       tabela_diametros: data.tabela_diametros !== undefined ? data.tabela_diametros : existingMeta.tabela_diametros,
       gestor_nome: data.gestor_nome !== undefined ? (data.gestor_nome || undefined) : existingMeta.gestor_nome
     };
@@ -1114,7 +1126,8 @@ export class ApiService {
           operador_nome: data.operador_nome !== undefined ? data.operador_nome : updated.operador_nome,
           tabela_diametros: metaToSave.tabela_diametros,
           operadores: metaToSave.operadores || [],
-          projetos: metaToSave.projetos || []
+          projetos: metaToSave.projetos || [],
+          auxiliares: metaToSave.auxiliares || []
         };
       } else if (error) {
         console.error('[Supabase updateServico error]:', error);
@@ -1198,6 +1211,61 @@ export class ApiService {
   }
 
   /**
+   * Guarda no histórico quem entrou ou saiu da equipe de uma obra (para não perder a participação).
+   */
+  private static async registrarMovimentoEquipe(
+    servico: Servico,
+    membro: { id?: string; nome: string },
+    funcao: string,
+    tipo: 'ENTRADA' | 'SAIDA'
+  ): Promise<void> {
+    try {
+      await supabase.from('tecnodrill_logs').insert({
+        usuario_id: this.getUsuarioAtual()?.id || null,
+        acao: tipo === 'ENTRADA' ? 'EQUIPE_ENTRADA' : 'EQUIPE_SAIDA',
+        detalhes: JSON.stringify({
+          servico_id: servico.id,
+          servico_nome: servico.nome,
+          membro_id: membro.id || null,
+          membro_nome: membro.nome.trim(),
+          funcao,
+          feito_por: this.getUsuarioAtual()?.nome || null
+        })
+      });
+    } catch (err) {
+      console.warn('[historico equipe] não foi possível registrar o movimento:', err);
+    }
+  }
+
+  /** Histórico de entradas e saídas das equipes das obras. */
+  public static async getMovimentosEquipe(): Promise<Array<{
+    tipo: 'ENTRADA' | 'SAIDA'; data: string; servico_id: string; servico_nome: string;
+    membro_id: string | null; membro_nome: string; funcao: string; feito_por: string | null;
+  }>> {
+    const { data, error } = await supabase
+      .from('tecnodrill_logs')
+      .select('acao, detalhes, criado_em')
+      .in('acao', ['EQUIPE_ENTRADA', 'EQUIPE_SAIDA'])
+      .order('criado_em', { ascending: false });
+    if (error) throw new Error('Não foi possível carregar o histórico das equipes.');
+    return (data || []).flatMap((row: any) => {
+      try {
+        const d = typeof row.detalhes === 'string' ? JSON.parse(row.detalhes) : (row.detalhes || {});
+        return [{
+          tipo: row.acao === 'EQUIPE_ENTRADA' ? 'ENTRADA' as const : 'SAIDA' as const,
+          data: row.criado_em,
+          servico_id: d.servico_id,
+          servico_nome: d.servico_nome || 'Obra',
+          membro_id: d.membro_id || null,
+          membro_nome: d.membro_nome || '',
+          funcao: d.funcao || '',
+          feito_por: d.feito_por || null
+        }];
+      } catch { return []; }
+    });
+  }
+
+  /**
    * Adiciona um novo operador ou navegador à equipe da obra sem substituir os atuais (apenas acrescenta)
    */
   public static async addEquipeMembro(
@@ -1227,7 +1295,10 @@ export class ApiService {
     const navNomeFormatted = novosNavs.map(n => n.nome).join(' / ');
     const opNomeFormatted = novosOps.map(o => o.nome).join(' / ');
 
-    return await this.updateServico(servicoId, {
+    const jaEstava = funcao === 'NAVEGADOR'
+      ? this.extractTeamMembers(meta.navegadores || s.navegadores, s.navegador_id, s.navegador_nome).length === novosNavs.length
+      : this.extractTeamMembers(meta.operadores || s.operadores, s.operador_id, s.operador_nome).length === novosOps.length;
+    const atualizado = await this.updateServico(servicoId, {
       descricao: cleanDesc,
       navegadores: novosNavs,
       operadores: novosOps,
@@ -1236,6 +1307,10 @@ export class ApiService {
       operador_id: novosOps.length > 0 ? novosOps[0].id : null,
       operador_nome: opNomeFormatted
     });
+    if (!jaEstava && funcao) {
+      await this.registrarMovimentoEquipe(s, { id: membroId, nome: cleanNome }, funcao, 'ENTRADA');
+    }
+    return atualizado;
   }
 
   /**
@@ -1270,7 +1345,7 @@ export class ApiService {
     const navNomeFormatted = currentNavs.map(n => n.nome).join(' / ');
     const opNomeFormatted = currentOps.map(o => o.nome).join(' / ');
 
-    return await this.updateServico(servicoId, {
+    const atualizado = await this.updateServico(servicoId, {
       descricao: cleanDesc,
       navegadores: currentNavs,
       operadores: currentOps,
@@ -1279,6 +1354,8 @@ export class ApiService {
       operador_id: currentOps.length > 0 ? currentOps[0].id : null,
       operador_nome: opNomeFormatted || null
     });
+    await this.registrarMovimentoEquipe(s, membro, membro.perfil, 'SAIDA');
+    return atualizado;
   }
 
   /**
@@ -1293,7 +1370,31 @@ export class ApiService {
     const atual = (s.projetos || []).filter(p => p && p.id);
     const semEle = atual.filter(p => p.id !== usuario.id);
     const novaLista = liberar ? [...semEle, { id: usuario.id, nome: usuario.nome.trim() }] : semEle;
-    return await this.updateServico(servicoId, { projetos: novaLista });
+    const atualizado = await this.updateServico(servicoId, { projetos: novaLista });
+    await this.registrarMovimentoEquipe(s, usuario, 'PROJETOS', liberar ? 'ENTRADA' : 'SAIDA');
+    return atualizado;
+  }
+
+  /**
+   * Aloca ou retira um auxiliar da obra. Auxiliar não acessa o app: serve só para o gestor acompanhar.
+   * Pode ser um usuário cadastrado (perfil Auxiliar) ou um nome digitado.
+   */
+  public static async setAuxiliarObra(
+    servicoId: string,
+    auxiliar: { id?: string; nome: string },
+    alocar: boolean
+  ): Promise<Servico> {
+    const s = await this.getServico(servicoId);
+    const nome = auxiliar.nome.trim();
+    const mesmo = (a: { id: string; nome: string }) =>
+      (auxiliar.id && a.id === auxiliar.id) || a.nome.trim().toLowerCase() === nome.toLowerCase();
+    const atual = (s.auxiliares || []).filter(a => a && a.nome);
+    const semEle = atual.filter(a => !mesmo(a));
+    const registro = { id: auxiliar.id || atual.find(mesmo)?.id || `aux_${Date.now()}`, nome };
+    const novaLista = alocar ? [...semEle, registro] : semEle;
+    const atualizado = await this.updateServico(servicoId, { auxiliares: novaLista });
+    await this.registrarMovimentoEquipe(s, registro, 'AUXILIAR', alocar ? 'ENTRADA' : 'SAIDA');
+    return atualizado;
   }
 
   public static async deleteServico(id: string): Promise<{ success: boolean }> {
