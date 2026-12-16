@@ -4,7 +4,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://dmwefcngefeonxuukwdl.s
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_j3AShmEr6aEWjqBv2rruhw_5EE4NnOt';
 
-const FIELDS = 'id,nome,perfil,email,username,ativo,trocar_senha_primeiro_acesso';
+const FIELDS = 'id,nome,perfil,email,username,ativo,trocar_senha_primeiro_acesso,excluido_em';
 const authEmail = (id: string) => `${id}@login.tecnodrill.internal`;
 
 export default async function handler(req: any, res: any) {
@@ -52,6 +52,7 @@ export default async function handler(req: any, res: any) {
         ({ data: profile } = await admin.from('tecnodrill_usuarios').select('*').ilike('email', escaped).maybeSingle());
       }
       if (!profile?.ativo) return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
+      if (profile.perfil === 'AUXILIAR') return res.status(403).json({ error: 'O perfil Auxiliar não tem acesso ao app.' });
 
       await ensureAuth(profile);
       const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -73,7 +74,7 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({ error: 'Acesso restrito à gestão.' });
     }
     // Gestor Operação (sem acesso a valores) só gerencia perfis sem acesso a valores
-    const PERFIS_SEM_VALORES = ['GESTOR_OPERACAO', 'PROJETOS', 'NAVEGADOR', 'OPERADOR'];
+    const PERFIS_SEM_VALORES = ['GESTOR_OPERACAO', 'PROJETOS', 'NAVEGADOR', 'OPERADOR', 'AUXILIAR'];
     const callerSemValores = caller.perfil === 'GESTOR_OPERACAO';
 
     if (!['create', 'update', 'delete'].includes(input.action)) {
@@ -96,9 +97,10 @@ export default async function handler(req: any, res: any) {
     }
 
     if (input.action === 'delete') {
-      const { error } = await admin.from('tecnodrill_usuarios').update({ ativo: false }).eq('id', id);
+      // Exclusão sem apagar: some da lista e perde o acesso, mas registros e histórico de obras ficam guardados
+      const { error } = await admin.from('tecnodrill_usuarios').update({ ativo: false, excluido_em: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
-      return res.status(200).json({ success: true, message: 'Usuário desativado; registros preservados.' });
+      return res.status(200).json({ success: true, message: 'Usuário excluído; registros e histórico preservados.' });
     }
 
     const changes: Record<string, unknown> = {};
@@ -109,7 +111,7 @@ export default async function handler(req: any, res: any) {
       if (typeof changes[field] === 'string') changes[field] = String(changes[field]).trim();
     }
     if (changes.email === '') changes.email = null;
-    if (changes.perfil && !['ADMIN', 'GESTOR', 'GESTOR_OPERACAO', 'PROJETOS', 'OPERADOR', 'NAVEGADOR'].includes(String(changes.perfil))) {
+    if (changes.perfil && !['ADMIN', 'GESTOR', 'GESTOR_OPERACAO', 'PROJETOS', 'OPERADOR', 'NAVEGADOR', 'AUXILIAR'].includes(String(changes.perfil))) {
       return res.status(400).json({ error: 'Perfil inválido.' });
     }
     if (callerSemValores && changes.perfil && !PERFIS_SEM_VALORES.includes(String(changes.perfil))) {
@@ -133,6 +135,18 @@ export default async function handler(req: any, res: any) {
             : 'Este e-mail já está cadastrado em outro usuário.'
         });
       }
+    }
+
+    if (input.action === 'create' && changes.perfil === 'AUXILIAR') {
+      // Auxiliar não acessa o app: só o cadastro, sem login nem senha
+      if (!changes.nome) return res.status(400).json({ error: 'Preencha o nome do auxiliar.' });
+      const { data, error } = await admin
+        .from('tecnodrill_usuarios')
+        .insert({ nome: changes.nome, perfil: 'AUXILIAR', ativo: changes.ativo ?? true, id, username: null, email: null, senha_hash: 'SEM_ACESSO', trocar_senha_primeiro_acesso: false })
+        .select(FIELDS)
+        .single();
+      if (error) throw error;
+      return res.status(200).json(data);
     }
 
     if (input.action === 'create') {
