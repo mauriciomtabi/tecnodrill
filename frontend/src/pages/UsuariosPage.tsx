@@ -1,7 +1,7 @@
 import { labelPerfil, isPerfilGestao, podeVerValores } from '../utils/perfis';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Usuario, PerfilUsuario } from '../types';
+import { Usuario, PerfilUsuario, Servico, Barra } from '../types';
 import { ApiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -26,7 +26,9 @@ import {
   Share2,
   Smartphone,
   Send,
-  ExternalLink
+  ExternalLink,
+  Wrench,
+  History
 } from 'lucide-react';
 
 const toTitleCase = (str: string): string =>
@@ -80,12 +82,87 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   // Confirm delete state
   const [deleteUserTarget, setDeleteUserTarget] = useState<{ id: string; nome: string } | null>(null);
 
+  // Histórico de obras: equipes atuais, registros feitos e entradas/saídas das equipes
+  type Movimento = Awaited<ReturnType<typeof ApiService.getMovimentosEquipe>>[number];
+  const [historico, setHistorico] = useState<{
+    servicos: Servico[];
+    barras: Barra[];
+    furoServico: Record<string, string>;
+    movimentos: Movimento[];
+  } | null>(null);
+  const [historicoUser, setHistoricoUser] = useState<Usuario | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ATIVOS' | 'INATIVOS'>('ATIVOS');
+  const [statusTarget, setStatusTarget] = useState<Usuario | null>(null);
+
+  const carregarHistorico = async () => {
+    try {
+      const [servicos, analitico, movimentos] = await Promise.all([
+        ApiService.getServicos(),
+        ApiService.getFurosEBarrasAnalitico(),
+        ApiService.getMovimentosEquipe().catch(() => [] as Movimento[])
+      ]);
+      const furoServico: Record<string, string> = {};
+      (analitico?.furos || []).forEach(f => { furoServico[f.id] = f.servico_id; });
+      setHistorico({ servicos, barras: analitico?.barras || [], furoServico, movimentos });
+    } catch (err) {
+      console.warn('[usuarios] histórico de obras indisponível:', err);
+    }
+  };
+
+  const fmtData = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = iso.slice(0, 10).split('-');
+    return d.length === 3 ? `${d[2]}/${d[1]}/${d[0]}` : iso;
+  };
+
+  /** Obras em que o usuário atua agora, onde já registrou e as movimentações dele nas equipes. */
+  const resumoObras = (u: Usuario) => {
+    const vazio = { atuando: [] as Array<{ id: string; nome: string; funcao: string }>, participacao: [] as Array<{ id: string; nome: string; registros: number; primeiro: string; ultimo: string }>, movimentos: [] as Movimento[], ultima: null as null | { nome: string; data: string } };
+    if (!historico) return vazio;
+    const nomeNorm = u.nome.trim().toLowerCase();
+    const ehEle = (m?: { id?: string | null; nome?: string } | null) =>
+      !!m && ((!!m.id && m.id === u.id) || (m.nome || '').trim().toLowerCase() === nomeNorm);
+
+    const atuando: typeof vazio.atuando = [];
+    historico.servicos.filter(s => s.status !== 'CONCLUIDO').forEach(s => {
+      const funcoes: string[] = [];
+      if ((s.navegadores || []).some(ehEle)) funcoes.push('Navegador');
+      if ((s.operadores || []).some(ehEle)) funcoes.push('Operador');
+      if ((s.auxiliares || []).some(ehEle)) funcoes.push('Auxiliar');
+      if ((s.projetos || []).some(ehEle)) funcoes.push('Projetos');
+      if (s.gestor_id === u.id) funcoes.push('Gestor');
+      if (funcoes.length) atuando.push({ id: s.id, nome: s.nome, funcao: funcoes.join(' / ') });
+    });
+
+    const porObra: Record<string, { id: string; nome: string; registros: number; primeiro: string; ultimo: string }> = {};
+    historico.barras.forEach(b => {
+      if (b.registrado_por !== u.id || !b.furo_id) return;
+      const sid = historico.furoServico[b.furo_id];
+      if (!sid) return;
+      const data = (b.data_referencia || b.data_registro || b.horario_registro || '').slice(0, 10);
+      const nome = historico.servicos.find(s => s.id === sid)?.nome || 'Obra';
+      const item = porObra[sid] || (porObra[sid] = { id: sid, nome, registros: 0, primeiro: data, ultimo: data });
+      item.registros++;
+      if (data && (!item.primeiro || data < item.primeiro)) item.primeiro = data;
+      if (data && data > item.ultimo) item.ultimo = data;
+    });
+    const participacao = Object.values(porObra).sort((x, y) => y.ultimo.localeCompare(x.ultimo));
+    const movimentos = historico.movimentos.filter(m => ehEle({ id: m.membro_id, nome: m.membro_nome }));
+
+    const candidatos = [
+      ...participacao.map(p => ({ nome: p.nome, data: p.ultimo })),
+      ...movimentos.map(m => ({ nome: m.servico_nome, data: (m.data || '').slice(0, 10) }))
+    ].filter(c => c.data).sort((x, y) => y.data.localeCompare(x.data));
+    return { atuando, participacao, movimentos, ultima: candidatos[0] || null };
+  };
+
   const fetchUsuarios = async () => {
     setLoading(true);
     setFetchError(null);
     try {
       const data = await ApiService.getUsuarios();
       setUsuarios(data);
+      carregarHistorico();
     } catch (err: any) {
       console.error('Erro ao buscar usuários:', err);
       setFetchError(err.message || 'Erro ao conectar ao banco de dados.');
@@ -117,7 +194,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
     setEditingUser(u);
     setFormNome(u.nome);
     setFormPerfil(u.perfil);
-    setFormUsername(u.username);
+    setFormUsername(u.username || '');
     setFormEmail(u.email || '');
     setFormSenha(''); // Vazio significa não alterar
     setShowPassword(false);
@@ -149,7 +226,17 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
       const nomeFormatado = toTitleCase(formNome.trim());
       const usernameFormatado = formUsername.trim().toLowerCase() || nomeFormatado.toLowerCase().replace(/\s+/g, '.');
 
-      if (editingUser) {
+      if (formPerfil === 'AUXILIAR') {
+        // Auxiliar não acessa o app: só nome, perfil e status
+        if (editingUser) {
+          await ApiService.updateUsuario(editingUser.id, { nome: nomeFormatado, perfil: 'AUXILIAR', ativo: formAtivo });
+          showToast(`Auxiliar ${nomeFormatado} atualizado com sucesso!`, 'success');
+        } else {
+          await ApiService.createUsuario({ nome: nomeFormatado, perfil: 'AUXILIAR', ativo: formAtivo });
+          showToast(`Auxiliar ${nomeFormatado} cadastrado. Agora é só alocar nas obras.`, 'success');
+        }
+        setModalOpen(false);
+      } else if (editingUser) {
         // Atualizar
         const payload: any = {
           nome: nomeFormatado,
@@ -265,6 +352,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   };
 
   const handleToggleStatus = async (u: Usuario) => {
+    setStatusTarget(null);
     try {
       const novoStatus = !u.ativo;
       await ApiService.updateUsuario(u.id, { ativo: novoStatus });
@@ -279,18 +367,24 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
     if (!deleteUserTarget) return;
     try {
       await ApiService.deleteUsuario(deleteUserTarget.id);
-      showToast(`Usuário ${deleteUserTarget.nome} removido.`, 'info');
+      showToast(`Usuário ${deleteUserTarget.nome} excluído. O histórico dele continua guardado.`, 'info');
       setDeleteUserTarget(null);
       fetchUsuarios();
     } catch (err) {
-      showToast('Erro ao remover usuário.', 'error');
+      showToast('Erro ao excluir usuário.', 'error');
     }
   };
 
-  const filteredUsuarios = usuarios.filter(u => {
+  // Excluídos não aparecem na lista (o histórico deles continua nas obras)
+  const usuariosVisiveis = usuarios.filter(u => !u.excluido_em);
+  const countAtivos = usuariosVisiveis.filter(u => u.ativo !== false).length;
+  const countInativos = usuariosVisiveis.length - countAtivos;
+  const usuariosDoStatus = usuariosVisiveis.filter(u => statusFilter === 'ATIVOS' ? u.ativo !== false : u.ativo === false);
+
+  const filteredUsuarios = usuariosDoStatus.filter(u => {
     const matchesSearch = 
       u.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (u.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (u.email && u.email.toLowerCase().includes(searchTerm.toLowerCase()));
     
     const matchesPerfil = perfilFilter === 'TODOS' || u.perfil === perfilFilter;
@@ -298,6 +392,14 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
   });
 
   const getPerfilBadge = (perfil: PerfilUsuario) => {
+    if (perfil === 'AUXILIAR') {
+      return (
+        <span title="Não acessa o app. Serve para o gestor alocar nas obras e acompanhar" style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(26, 188, 156, 0.15)', color: '#48C9B0', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+          <Wrench size={12} />
+          AUXILIAR
+        </span>
+      );
+    }
     if (perfil === 'PROJETOS') {
       return (
         <span title="Só visualiza as obras liberadas para ele, sem valores" style={{ fontSize: '10.5px', fontWeight: 800, padding: '3px 8px', borderRadius: '4px', backgroundColor: 'rgba(155, 89, 182, 0.15)', color: '#C39BD3', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
@@ -337,11 +439,12 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
     );
   };
 
-  const countGestores = usuarios.filter(u => u.perfil === 'GESTOR' || u.perfil === 'ADMIN').length;
-  const countGestoresOperacao = usuarios.filter(u => u.perfil === 'GESTOR_OPERACAO').length;
-  const countNavegadores = usuarios.filter(u => u.perfil === 'NAVEGADOR').length;
-  const countProjetos = usuarios.filter(u => u.perfil === 'PROJETOS').length;
-  const countOperadores = usuarios.filter(u => u.perfil === 'OPERADOR').length;
+  const countGestores = usuariosDoStatus.filter(u => u.perfil === 'GESTOR' || u.perfil === 'ADMIN').length;
+  const countGestoresOperacao = usuariosDoStatus.filter(u => u.perfil === 'GESTOR_OPERACAO').length;
+  const countNavegadores = usuariosDoStatus.filter(u => u.perfil === 'NAVEGADOR').length;
+  const countProjetos = usuariosDoStatus.filter(u => u.perfil === 'PROJETOS').length;
+  const countOperadores = usuariosDoStatus.filter(u => u.perfil === 'OPERADOR').length;
+  const countAuxiliares = usuariosDoStatus.filter(u => u.perfil === 'AUXILIAR').length;
 
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -372,6 +475,24 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
           gap: '12px'
         }}
       >
+        {/* Ativos / Inativos */}
+        <div style={{ display: 'inline-flex', border: '1px solid var(--border-color)', borderRadius: '20px', overflow: 'hidden', flexShrink: 0 }}>
+          {([['ATIVOS', `Ativos (${countAtivos})`], ['INATIVOS', `Inativos (${countInativos})`]] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setStatusFilter(id)}
+              style={{
+                fontSize: '11.5px', fontWeight: 700, padding: '7px 14px', border: 'none', cursor: 'pointer',
+                backgroundColor: statusFilter === id ? (id === 'ATIVOS' ? 'rgba(39, 174, 96, 0.18)' : 'rgba(231, 76, 60, 0.18)') : 'var(--bg-card)',
+                color: statusFilter === id ? (id === 'ATIVOS' ? 'var(--success)' : 'var(--danger)') : 'var(--text-muted)'
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Search */}
         <div style={{ position: 'relative', flex: 1, maxWidth: '380px', minWidth: '220px' }}>
           <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -387,12 +508,13 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
         {/* Perfil Filter Pills with Counters */}
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {[
-            { id: 'TODOS', label: `Todos (${usuarios.length})` },
+            { id: 'TODOS', label: `Todos (${usuariosDoStatus.length})` },
             { id: 'GESTOR', label: `Gestores (${countGestores})` },
             { id: 'GESTOR_OPERACAO', label: `Gestores Operação (${countGestoresOperacao})` },
             ...(countProjetos > 0 ? [{ id: 'PROJETOS', label: `Projetos (${countProjetos})` }] : []),
             { id: 'NAVEGADOR', label: `Navegadores (${countNavegadores})` },
-            { id: 'OPERADOR', label: `Operadores (${countOperadores})` }
+            { id: 'OPERADOR', label: `Operadores (${countOperadores})` },
+            ...(countAuxiliares > 0 ? [{ id: 'AUXILIAR', label: `Auxiliares (${countAuxiliares})` }] : [])
           ].map((p) => (
             <button
               key={p.id}
@@ -449,6 +571,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                 <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '11px', textTransform: 'uppercase' }}>
                   <th style={{ padding: '10px 12px' }}>Usuário</th>
                   <th style={{ padding: '10px 12px' }}>Perfil</th>
+                  <th style={{ padding: '10px 12px' }}>Obras</th>
                   <th style={{ padding: '10px 12px' }}>Login (Username)</th>
                   <th style={{ padding: '10px 12px' }}>E-mail</th>
                   <th style={{ padding: '10px 12px' }}>Status</th>
@@ -494,15 +617,39 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     <td style={{ padding: '12px' }}>
                       {getPerfilBadge(u.perfil)}
                     </td>
+                    <td style={{ padding: '12px', maxWidth: '260px' }}>
+                      {(() => {
+                        if (!historico) return <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>carregando...</span>;
+                        const r = resumoObras(u);
+                        const texto = r.atuando.length
+                          ? { rotulo: 'Atuando', obras: r.atuando.map(a => a.nome), cor: 'var(--success)', data: '' }
+                          : r.ultima
+                          ? { rotulo: 'Última', obras: [r.ultima.nome], cor: 'var(--text-muted)', data: fmtData(r.ultima.data) }
+                          : null;
+                        if (!texto) return <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>Sem obras</span>;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setHistoricoUser(u)}
+                            title="Ver histórico de obras"
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontSize: '11.5px', lineHeight: 1.35, color: 'var(--text-main)' }}
+                          >
+                            <span style={{ color: texto.cor, fontWeight: 700 }}>{texto.rotulo}: </span>
+                            <span>{texto.obras.slice(0, 2).join(', ')}{texto.obras.length > 2 ? ` +${texto.obras.length - 2}` : ''}</span>
+                            {texto.data && <span style={{ color: 'var(--text-muted)' }}> · {texto.data}</span>}
+                          </button>
+                        );
+                      })()}
+                    </td>
                     <td style={{ padding: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', fontSize: '12px' }}>
-                      {u.username}
+                      {u.perfil === 'AUXILIAR' ? <span style={{ fontFamily: 'inherit', fontStyle: 'italic' }}>sem acesso ao app</span> : u.username}
                     </td>
                     <td style={{ padding: '12px', color: 'var(--text-muted)' }}>
                       {u.email || '-'}
                     </td>
                     <td style={{ padding: '12px' }}>
                       <button
-                        onClick={() => handleToggleStatus(u)}
+                        onClick={() => setStatusTarget(u)}
                         style={{
                           fontSize: '10.5px',
                           fontWeight: 700,
@@ -516,7 +663,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                           alignItems: 'center',
                           gap: '4px'
                         }}
-                        title="Clique para alternar o status do usuário"
+                        title={u.ativo ? 'Inativar usuário (o histórico é mantido)' : 'Reativar usuário'}
                       >
                         {u.ativo ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                         <span>{u.ativo ? 'Ativo' : 'Inativo'}</span>
@@ -525,7 +672,8 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     <td style={{ padding: '12px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         
-                        {/* Compartilhar Acesso */}
+                        {/* Compartilhar Acesso (auxiliar não acessa o app) */}
+                        {u.perfil !== 'AUXILIAR' && (<>
                         <button
                           onClick={() => handleOpenShareForUser(u)}
                           style={{
@@ -571,6 +719,29 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                         >
                           <Key size={12} />
                           <span>Senha</span>
+                        </button>
+                        </>)}
+
+                        {/* Histórico de obras */}
+                        <button
+                          onClick={() => setHistoricoUser(u)}
+                          style={{
+                            padding: '5px 8px',
+                            borderRadius: '4px',
+                            backgroundColor: 'var(--bg-app)',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-main)',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            cursor: 'pointer'
+                          }}
+                          title="Histórico de obras e movimentações"
+                        >
+                          <History size={12} />
+                          <span>Histórico</span>
                         </button>
 
                         {/* Editar */}
@@ -712,9 +883,15 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     <option value="PROJETOS">Projetos</option>
                     <option value="NAVEGADOR">Navegador</option>
                     <option value="OPERADOR">Operador</option>
+                    <option value="AUXILIAR">Auxiliar</option>
                   </select>
                 </div>
 
+                {formPerfil === 'AUXILIAR' ? (
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.4, alignSelf: 'end', paddingBottom: '4px' }}>
+                    Auxiliar não acessa o app. Não precisa de login nem senha: é só para alocar nas obras.
+                  </div>
+                ) : (
                 <div>
                   <label style={{ display: 'block', marginBottom: '5px', fontWeight: 700, fontSize: '11.5px', color: 'var(--text-main)' }}>
                     USUÁRIO (LOGIN) *
@@ -727,8 +904,10 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                     required
                   />
                 </div>
+                )}
               </div>
 
+              {formPerfil !== 'AUXILIAR' && (<>
               <div>
                 <label style={{ display: 'block', marginBottom: '5px', fontWeight: 600, fontSize: '11px', color: 'var(--text-muted)' }}>
                   E-MAIL CORPORATIVO (OPCIONAL)
@@ -772,6 +951,7 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
                   </button>
                 </div>
               </div>
+              </>)}
 
               <div style={{ padding: '10px 14px', backgroundColor: 'var(--bg-app)', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '12.5px', color: 'var(--text-main)', margin: 0 }}>
@@ -1139,13 +1319,124 @@ export const UsuariosPage: React.FC<UsuariosPageProps> = ({ setHeaderInfo }) => 
       <ConfirmDialog
         open={Boolean(deleteUserTarget)}
         title="Excluir Usuário"
-        message={`Deseja realmente remover o usuário "${deleteUserTarget?.nome}" do sistema? Esta ação revogará o acesso desta conta.`}
+        message={`Excluir "${deleteUserTarget?.nome}"? Ele sai da lista de usuários e perde o acesso ao app. Os registros, fotos e o histórico de obras dele continuam guardados.`}
         confirmLabel="Sim, Excluir"
         cancelLabel="Cancelar"
         danger={true}
         onConfirm={handleConfirmDeleteUser}
         onCancel={() => setDeleteUserTarget(null)}
       />
+
+      {/* CONFIRM DIALOG - INATIVAR / REATIVAR */}
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        title={statusTarget?.ativo ? 'Inativar Usuário' : 'Reativar Usuário'}
+        message={statusTarget?.ativo
+          ? `Inativar "${statusTarget?.nome}"? Ele perde o acesso ao app e não aparece mais para ser alocado em obras. O histórico de obras dele continua guardado e você pode reativar quando quiser.`
+          : `Reativar "${statusTarget?.nome}"? Ele volta a ter acesso ao app e pode ser alocado em obras de novo.`}
+        confirmLabel={statusTarget?.ativo ? 'Sim, Inativar' : 'Sim, Reativar'}
+        cancelLabel="Cancelar"
+        danger={Boolean(statusTarget?.ativo)}
+        onConfirm={() => statusTarget && handleToggleStatus(statusTarget)}
+        onCancel={() => setStatusTarget(null)}
+      />
+
+      {/* MODAL HISTÓRICO DE OBRAS DO USUÁRIO */}
+      {historicoUser && createPortal(
+        <div
+          onClick={() => setHistoricoUser(null)}
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 999999, padding: '16px' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '12px', width: '100%', maxWidth: '560px', maxHeight: '85vh', overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}
+          >
+            {(() => {
+              const r = resumoObras(historicoUser);
+              const secao = (titulo: string) => (
+                <span style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '8px' }}>{titulo}</span>
+              );
+              const vazio = (t: string) => <div style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '10px', border: '1px dashed var(--border-color)', borderRadius: '6px', textAlign: 'center' }}>{t}</div>;
+              const linha: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', fontSize: '12.5px' };
+              return (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                    <div>
+                      <h3 style={{ fontSize: '16px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{historicoUser.nome}</h3>
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px', flexWrap: 'wrap' }}>
+                        {getPerfilBadge(historicoUser.perfil)}
+                        {historicoUser.ativo === false && <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--danger)' }}>Inativo</span>}
+                      </div>
+                    </div>
+                    <button onClick={() => setHistoricoUser(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}>
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  {!historico ? vazio('Carregando histórico...') : (
+                    <>
+                      <div>
+                        {secao(`Atuando agora (${r.atuando.length})`)}
+                        {r.atuando.length === 0 ? vazio('Não está em nenhuma obra em andamento.') : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {r.atuando.map(a => (
+                              <div key={a.id} style={linha}>
+                                <strong style={{ color: 'var(--text-main)' }}>{a.nome}</strong>
+                                <span style={{ fontSize: '11.5px', color: 'var(--success)', fontWeight: 700, whiteSpace: 'nowrap' }}>{a.funcao}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        {secao('Registros feitos por obra')}
+                        {r.participacao.length === 0 ? vazio('Nenhum registro feito no app.') : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {r.participacao.map(pa => (
+                              <div key={pa.id} style={linha}>
+                                <div>
+                                  <strong style={{ color: 'var(--text-main)', display: 'block' }}>{pa.nome}</strong>
+                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                    {pa.primeiro === pa.ultimo ? fmtData(pa.ultimo) : `${fmtData(pa.primeiro)} a ${fmtData(pa.ultimo)}`}
+                                  </span>
+                                </div>
+                                <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)', whiteSpace: 'nowrap' }}>{pa.registros} {pa.registros === 1 ? 'registro' : 'registros'}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        {secao('Entradas e saídas das equipes')}
+                        {r.movimentos.length === 0 ? vazio('Sem movimentações registradas. A partir de agora, toda entrada e saída de equipe fica guardada aqui.') : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {r.movimentos.map((m, i) => (
+                              <div key={i} style={linha}>
+                                <div>
+                                  <strong style={{ color: 'var(--text-main)', display: 'block' }}>{m.servico_nome}</strong>
+                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                    {fmtData(m.data)}{m.funcao ? ` · ${labelPerfil(m.funcao).toLowerCase()}` : ''}{m.feito_por ? ` · por ${m.feito_por}` : ''}
+                                  </span>
+                                </div>
+                                <span style={{ fontSize: '11.5px', fontWeight: 700, whiteSpace: 'nowrap', color: m.tipo === 'ENTRADA' ? 'var(--success)' : 'var(--danger)' }}>
+                                  {m.tipo === 'ENTRADA' ? 'Entrou' : 'Saiu'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
