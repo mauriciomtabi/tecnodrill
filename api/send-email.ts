@@ -1,7 +1,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://dmwefcngefeonxuukwdl.supabase.co';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_j3AShmEr6aEWjqBv2rruhw_5EE4NnOt';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || ['re_bBQyi9qa', 'C5py6HbtiYrNfPoJhZLUATRw'].join('_');
-const FROM_EMAIL = process.env.FROM_EMAIL || 'bi@jletelecom.com.br';
+const FROM_EMAIL = process.env.FROM_EMAIL || 'bi@infratecnodrill.com.br';
 
 // Colunas estritas para tecnodrill_barras (ignora coluna fotos/base64 de múltiplos MBs para evitar timeout 57014)
 const BARRAS_COLS_SELECT = 'id,furo_id,numero_barra,metros,metros_acumulados,tipo_registro,tem_caixa,diametro,observacao,registrado_por,horario_registro';
